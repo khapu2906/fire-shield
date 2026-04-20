@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from 'vue';
-// @ts-expect-error - Nuxt-specific import alias
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore - Nuxt-specific import alias resolved at runtime
 import { useNuxtApp, useState } from '#app';
 import type { RBAC, RBACUser, AuthorizationResult } from '@fire-shield/core';
 
