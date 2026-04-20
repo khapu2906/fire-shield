@@ -13,7 +13,7 @@ const program = new Command();
 program
   .name('fire-shield')
   .description('Fire Shield RBAC CLI tool for validation and permission management')
-  .version('2.2.0');
+  .version('3.1.1');
 
 // Validate command
 program
@@ -51,7 +51,7 @@ program
   .description('Display Fire Shield RBAC information')
   .action(() => {
     console.log(chalk.bold.cyan('\n🔥 Fire Shield RBAC CLI'));
-    console.log(chalk.gray('Version: 2.2.0'));
+    console.log(chalk.gray('Version: 3.1.1'));
     console.log(chalk.gray('Author: khapu2906'));
     console.log(chalk.gray('License: DIB'));
     console.log(chalk.gray('Repository: https://github.com/kentphung92/fire-shield\n'));

@@ -103,10 +103,10 @@ export async function checkCommand(file: string, options: CheckOptions) {
         console.log(chalk.gray(`  Permission: ${options.permission}`));
         console.log(chalk.gray(`  Result: ${chalk.green('ALLOWED')}`));
 
-        // Show which roles grant the permission
+        // Show which roles grant the permission (use unique id per role to avoid cache collision)
         const grantingRoles: string[] = [];
         for (const role of options.roles) {
-          const testUser = { id: options.user, roles: [role] };
+          const testUser = { id: `__role_check__${role}`, roles: [role] };
           if (rbac.hasPermission(testUser, options.permission)) {
             grantingRoles.push(role);
           }

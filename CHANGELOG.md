@@ -2,6 +2,38 @@
 
 All notable changes to Fire Shield will be documented in this file.
 
+## [3.1.1] - 2026-04-20
+
+### 🔧 Patch Release - API Export Fix & Adaptor Sync
+
+#### ✨ Bug Fixes
+
+**Core Package (@fire-shield/core v3.1.1)**
+
+- ✅ **`MiddlewareContext` exported from public API** - Was previously only accessible via internal import path
+  - Before: `import type { MiddlewareContext } from '@fire-shield/core/lib/types/user.types'`
+  - After: `import type { MiddlewareContext } from '@fire-shield/core'`
+
+- ✅ **`clearPermissionCache()` removed** - Method was never part of the public API
+  - Use `compactMemory()` instead to clean up expired cache entries
+
+**Docs (@fire-shield/core docs)**
+
+- ✅ Added missing types (`RBACContext`, `MiddlewareContext`, `RBACPlugin`) to API Reference
+- ✅ Added missing methods (`registerPlugin`, `getUserPermissions`, `compactMemory`, etc.) to API Reference
+
+**Adaptors**
+
+- ✅ `@fire-shield/react`, `@fire-shield/vue`, `@fire-shield/angular` updated to depend on `^3.1.1` of core
+- ✅ `@fire-shield/cli` updated to depend on `^3.1.1` of core (was `^3.1.0`)
+
+#### 📊 Statistics
+- **Breaking Changes**: 0
+- **Bug Fixes**: 3
+- **Packages Updated**: 17 (all at v3.1.1)
+
+---
+
 ## [3.1.0] - 2026-01-18
 
 ### 🚀 Major Feature Release - Plugin System & Platform Independence

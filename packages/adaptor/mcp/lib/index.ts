@@ -53,7 +53,7 @@ export class FireShieldMCPServer {
     this.server = new Server(
       {
         name: options.serverName || 'fire-shield-rbac',
-        version: options.serverVersion || '2.2.0',
+        version: options.serverVersion || '3.1.1',
       },
       {
         capabilities: {

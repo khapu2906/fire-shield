@@ -60,7 +60,7 @@ export async function validateCommand(file: string, options: ValidateOptions) {
         optimizeMemory: true    // Enable memory optimization
       });
     } catch (error: any) {
-      console.log(chalk.red('✖ Configuration is invalid\n'));
+      console.log(chalk.red('✖ Validation failed\n'));
       console.log(chalk.red(`  ${error.message}`));
       process.exit(1);
     }
