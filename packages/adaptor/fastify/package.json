@@ -1,6 +1,6 @@
 {
   "name": "@fire-shield/fastify",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Fastify adapter for RBAC authorization hooks",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -35,7 +35,7 @@
   "author": "Fire Shield Team",
   "license": "DIB",
   "dependencies": {
-    "@fire-shield/core": "^3.1.0"
+    "@fire-shield/core": "^3.1.1"
   },
   "peerDependencies": {
     "fastify": "^5.0.0"

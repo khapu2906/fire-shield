@@ -1,6 +1,6 @@
 {
   "name": "@fire-shield/vue",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Vue adapter for RBAC authorization with composables, directives, and router guards. Features: Plugin system, Advanced audit logging (3 types), Wildcards, Deny permissions, Permission caching, Lazy roles, Memory optimization, RBACAggregator support",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -30,7 +30,7 @@
   "author": "Fire Shield Team",
   "license": "DIB",
   "dependencies": {
-    "@fire-shield/core": "^3.0.0"
+    "@fire-shield/core": "^3.1.1"
   },
   "peerDependencies": {
     "vue": "^3.0.0"

@@ -5,7 +5,7 @@ Fastify plugin for Fire Shield RBAC authorization.
 ## Installation
 
 ```bash
-npm install @fire-shield/fastify @fire-shield/core
+npm install @fire-shield/fastify@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Quick Start
@@ -13,7 +13,7 @@ npm install @fire-shield/fastify @fire-shield/core
 ```typescript
 import Fastify from 'fastify';
 import { RBAC } from '@fire-shield/core';
-import { FastifyRBACAdapter } from '@fire-shield/fastify';
+import { FastifyRBACAdapter, fastifyRBACPlugin } from '@fire-shield/fastify';
 
 const fastify = Fastify();
 const rbac = new RBAC();
@@ -22,9 +22,11 @@ const rbac = new RBAC();
 rbac.createRole('admin', ['user:*', 'post:*']);
 rbac.createRole('editor', ['post:read', 'post:write']);
 
-// Create adapter and register plugin
+// Create adapter
 const rbacPlugin = new FastifyRBACAdapter(rbac);
-fastify.register(rbacPlugin.register(rbac));
+
+// Optionally register as a Fastify plugin (decorates fastify.rbac and fastify.authorize)
+fastify.register(fastifyRBACPlugin(rbac));
 
 // Add user to request
 fastify.addHook('preHandler', (request, reply, done) => {
@@ -62,12 +64,13 @@ Creates a new Fastify adapter instance.
 
 ### Methods
 
-#### `register(rbac)`
+#### `fastifyRBACPlugin(rbac, options?)`
 
-Returns Fastify plugin registration function.
+Returns a Fastify plugin function that decorates the instance with `rbac` and `authorize`.
 
 ```typescript
-fastify.register(rbacPlugin.register(rbac));
+import { fastifyRBACPlugin } from '@fire-shield/fastify';
+fastify.register(fastifyRBACPlugin(rbac));
 ```
 
 #### `permission(permission: string)`

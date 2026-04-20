@@ -161,7 +161,7 @@ const rbac = RBAC.fromJSONConfig(json);
 
 **Best for:** Node.js backends only
 
-**Code:** (Coming in v3.1.0)
+**Code:** (Coming in a future release)
 ```typescript
 import { NodeLoader } from '@fire-shield/node-loader';
 
@@ -380,9 +380,9 @@ const json = require('./config.json');
 
 ### Issue 3: "Cannot find module '@fire-shield/node-loader'"
 
-**Cause:** Loader packages are coming in v3.1.0, not v3.0.0.
+**Cause:** Loader packages are not yet available.
 
-**Solution:** Use `RBAC.fromJSONConfig()` for now (Option A), or wait for v3.1.0 loader packages.
+**Solution:** Use `RBAC.fromJSONConfig()` for now (Option A), or wait for loader packages in a future release.
 
 ## 📚 Additional Resources
 

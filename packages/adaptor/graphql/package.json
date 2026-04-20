@@ -1,6 +1,6 @@
 {
   "name": "@fire-shield/graphql",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "GraphQL adapter for Fire Shield RBAC with directives and middleware",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -34,7 +34,7 @@
   "author": "khapu2906",
   "license": "DIB",
   "dependencies": {
-    "@fire-shield/core": "^3.1.0"
+    "@fire-shield/core": "^3.1.1"
   },
   "peerDependencies": {
     "graphql": "^16.0.0"

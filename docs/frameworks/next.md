@@ -5,16 +5,18 @@ Fire Shield provides seamless integration with Next.js for both App Router (Next
 ## Installation
 
 ```bash
-npm install @fire-shield/next @fire-shield/core
+npm install @fire-shield/next@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Setup
 
-### Initialize RBAC
+### Initialize RBAC and Adapter
 
 ```typescript
 // lib/rbac.ts
 import { RBAC } from '@fire-shield/core';
+import { NextRBACAdapter } from '@fire-shield/next';
+import { getUser } from './auth';
 
 export const rbac = new RBAC();
 
@@ -23,36 +25,31 @@ rbac.createRole('admin', ['user:*', 'post:*']);
 rbac.createRole('editor', ['post:read', 'post:write']);
 rbac.createRole('viewer', ['post:read']);
 
-// Set role hierarchy
-rbac.getRoleHierarchy().setRoleLevel('admin', 10);
-rbac.getRoleHierarchy().setRoleLevel('editor', 5);
-rbac.getRoleHierarchy().setRoleLevel('viewer', 1);
+// Create the adapter
+export const rbacAdapter = new NextRBACAdapter(rbac, {
+  getUser: (req) => getUser(req),
+});
 ```
 
 ## App Router (Next.js 13+)
 
 ### Middleware Protection
 
-Protect routes using Next.js middleware:
+Protect routes using Next.js middleware with the adapter's `middleware` method:
 
 ```typescript
 // middleware.ts
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { rbac } from './lib/rbac';
-import { getUser } from './lib/auth';
+import { rbacAdapter } from './lib/rbac';
 
-export function middleware(request: NextRequest) {
-  const user = getUser(request);
+const adminMiddleware = rbacAdapter.middleware('admin:access');
 
+export async function middleware(request: NextRequest) {
   // Protect admin routes
   if (request.nextUrl.pathname.startsWith('/admin')) {
-    if (!rbac.hasPermission(user, 'admin:access')) {
-      return NextResponse.json(
-        { error: 'Forbidden', message: 'Admin access required' },
-        { status: 403 }
-      );
-    }
+    const response = await adminMiddleware(request);
+    if (response) return response; // returns 403 if unauthorized
   }
 
   return NextResponse.next();
@@ -121,7 +118,33 @@ export default async function AdminPage() {
 
 ### API Routes
 
-Protect API routes with permission checks:
+Protect API routes using the adapter's `withPermission` or `withRole` methods:
+
+```typescript
+// app/api/users/route.ts
+import { NextRequest, NextResponse } from 'next/server';
+import { rbacAdapter } from '@/lib/rbac';
+import { getUsers, createUser } from '@/lib/users';
+
+export const GET = rbacAdapter.withPermission(
+  'user:read',
+  async (request: NextRequest) => {
+    const users = await getUsers();
+    return NextResponse.json({ users });
+  }
+);
+
+export const POST = rbacAdapter.withPermission(
+  'user:create',
+  async (request: NextRequest) => {
+    const body = await request.json();
+    const newUser = await createUser(body);
+    return NextResponse.json({ user: newUser });
+  }
+);
+```
+
+You can also check permissions manually:
 
 ```typescript
 // app/api/users/route.ts
@@ -144,42 +167,41 @@ export async function GET(request: NextRequest) {
   const users = await getUsers();
   return NextResponse.json({ users });
 }
+```
 
-export async function POST(request: NextRequest) {
-  const user = await getUser(request);
+### API Routes with Role Check
 
-  if (!rbac.hasPermission(user, 'user:create')) {
-    return NextResponse.json(
-      { error: 'Forbidden' },
-      { status: 403 }
-    );
+```typescript
+// app/api/admin/stats/route.ts
+import { NextRequest, NextResponse } from 'next/server';
+import { rbacAdapter } from '@/lib/rbac';
+
+export const GET = rbacAdapter.withRole(
+  'admin',
+  async (request: NextRequest) => {
+    const stats = await getAdminStats();
+    return NextResponse.json({ stats });
   }
-
-  const body = await request.json();
-  const newUser = await createUser(body);
-  return NextResponse.json({ user: newUser });
-}
+);
 ```
 
 ### Server Actions
 
-Use RBAC in server actions:
+Use the adapter's `requirePermission` or `requireRole` methods in server actions:
 
 ```typescript
 // app/actions/users.ts
 'use server';
 
-import { rbac } from '@/lib/rbac';
+import { rbacAdapter } from '@/lib/rbac';
 import { getUser } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 
 export async function deleteUser(userId: string) {
   const user = await getUser();
 
-  // Check permission
-  if (!rbac.hasPermission(user, 'user:delete')) {
-    throw new Error('Forbidden: Missing user:delete permission');
-  }
+  // Throws if permission is missing
+  await rbacAdapter.requirePermission(user, 'user:delete');
 
   await db.users.delete(userId);
   revalidatePath('/admin/users');
@@ -190,10 +212,7 @@ export async function deleteUser(userId: string) {
 export async function updateUserRole(userId: string, newRole: string) {
   const user = await getUser();
 
-  // Check multiple permissions
-  if (!rbac.hasAllPermissions(user, ['user:update', 'user:role:change'])) {
-    throw new Error('Insufficient permissions');
-  }
+  await rbacAdapter.requirePermission(user, 'user:update');
 
   await db.users.update(userId, { role: newRole });
   revalidatePath('/admin/users');
@@ -281,7 +300,37 @@ export default async function handler(
 }
 ```
 
-### HOC for Route Protection
+### Pages Router with Adapter HOC
+
+The adapter provides `withPermissionPagesRouter` and `withRolePagesRouter` for Pages Router API routes:
+
+```typescript
+// pages/api/admin/users.ts
+import { rbacAdapter } from '@/lib/rbac';
+
+export default rbacAdapter.withPermissionPagesRouter(
+  'user:read',
+  async (req, res) => {
+    const users = await getUsers();
+    res.json({ users });
+  }
+);
+```
+
+```typescript
+// pages/api/admin/stats.ts
+import { rbacAdapter } from '@/lib/rbac';
+
+export default rbacAdapter.withRolePagesRouter(
+  'admin',
+  async (req, res) => {
+    const stats = await getAdminStats();
+    res.json({ stats });
+  }
+);
+```
+
+### HOC for Page Protection
 
 ```typescript
 // lib/withPermission.ts
@@ -334,39 +383,102 @@ export default function UsersPage({ users }) {
 }
 ```
 
-### API Route Wrapper
+## API Reference
+
+### `new NextRBACAdapter(rbac, options?)`
+
+Creates a new Next.js adapter instance.
+
+**Options:**
+- `getUser?: (req) => RBACUser | Promise<RBACUser>` - Extract user from request
+- `onUnauthorized?: (result, req, res?) => Response | void` - Custom unauthorized handler
+- `onError?: (error, req, res?) => Response | void` - Custom error handler
+
+### Methods
+
+#### `adapter.middleware(permission)`
+
+Returns an async function `(request: NextRequest) => Promise<Response | undefined>`. Use in `middleware.ts` for route-level protection.
+
+#### `adapter.withPermission(permission, handler)`
+
+HOC for App Router route handlers. Wraps a handler with a permission check.
 
 ```typescript
-// lib/withAPIPermission.ts
-import { NextApiRequest, NextApiResponse, NextApiHandler } from 'next';
-import { rbac } from './rbac';
-import { getUser } from './auth';
-
-export function withAPIPermission(
-  permission: string,
-  handler: NextApiHandler
-): NextApiHandler {
-  return async (req: NextApiRequest, res: NextApiResponse) => {
-    const user = await getUser(req);
-
-    if (!rbac.hasPermission(user, permission)) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-
-    return handler(req, res);
-  };
-}
+export const GET = rbacAdapter.withPermission('user:read', async (req) => {
+  return NextResponse.json({ users: await getUsers() });
+});
 ```
 
-**Usage:**
-```typescript
-// pages/api/admin/users.ts
-import { withAPIPermission } from '@/lib/withAPIPermission';
+#### `adapter.withRole(role, handler)`
 
-export default withAPIPermission('user:read', async (req, res) => {
-  const users = await getUsers();
-  res.json({ users });
+HOC for App Router route handlers. Wraps a handler with a role check.
+
+```typescript
+export const GET = rbacAdapter.withRole('admin', async (req) => {
+  return NextResponse.json({ stats: await getAdminStats() });
 });
+```
+
+#### `adapter.withPermissionPagesRouter(permission, handler)`
+
+HOC for Pages Router API routes.
+
+#### `adapter.withRolePagesRouter(role, handler)`
+
+HOC for Pages Router API routes with role check.
+
+#### `adapter.checkPermission(user, permission)`
+
+Returns `Promise<AuthorizationResult>`. Use in Server Components or Server Actions.
+
+#### `adapter.requirePermission(user, permission)`
+
+Throws an error if the user lacks the permission. Use in Server Actions.
+
+#### `adapter.requireRole(user, role)`
+
+Throws an error if the user lacks the role. Use in Server Actions.
+
+#### `adapter.withNotDenied(permission, handler)`
+
+HOC that blocks access if the given permission is explicitly denied for the user.
+
+#### `adapter.denyPermission(request, permission)`
+
+Explicitly deny a permission for the user found in the request.
+
+#### `adapter.allowPermission(request, permission)`
+
+Remove an explicit deny for the user found in the request.
+
+#### `adapter.isDenied(request, permission)`
+
+Returns `Promise<boolean>` indicating whether the permission is explicitly denied.
+
+### `createPermissionChecker(rbac, getUser)`
+
+Standalone helper that creates a reusable permission-checking function:
+
+```typescript
+import { createPermissionChecker } from '@fire-shield/next';
+
+const checkPermission = createPermissionChecker(rbac, getUser);
+
+// In a route or component:
+const allowed = await checkPermission(request, 'post:write');
+```
+
+### `createRoleChecker(getUser)`
+
+Standalone helper that creates a reusable role-checking function:
+
+```typescript
+import { createRoleChecker } from '@fire-shield/next';
+
+const checkRole = createRoleChecker(getUser);
+
+const isAdmin = await checkRole(request, 'admin');
 ```
 
 ## Authentication Integration
@@ -465,20 +577,16 @@ export const rbac = new RBAC({ auditLogger });
 ```typescript
 // app/api/audit-logs/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { rbac } from '@/lib/rbac';
-import { getUser } from '@/lib/auth';
+import { rbacAdapter } from '@/lib/rbac';
 import { db } from '@/lib/database';
 
-export async function GET(request: NextRequest) {
-  const user = await getUser(request);
-
-  if (!rbac.hasPermission(user, 'audit:read')) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+export const GET = rbacAdapter.withPermission(
+  'audit:read',
+  async (request: NextRequest) => {
+    const logs = await db.auditLogs.find().sort({ createdAt: -1 }).limit(100);
+    return NextResponse.json({ logs });
   }
-
-  const logs = await db.auditLogs.find().sort({ createdAt: -1 }).limit(100);
-  return NextResponse.json({ logs });
-}
+);
 ```
 
 ## Dynamic Permissions

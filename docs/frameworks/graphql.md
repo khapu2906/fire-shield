@@ -4,18 +4,17 @@ Fire Shield provides GraphQL directives and middleware for field-level and resol
 
 ## Features
 
-- Custom directives (`@requirePermission`, `@requireRole`)
-- Resolver middleware
+- Custom directives (`@hasPermission`, `@hasRole`, `@hasAnyPermission`, `@hasAllPermissions`, `@notDenied`, `@isDenied`)
 - Field-level authorization
-- Type-level authorization
+- Type-safe context interface
 - Works with Apollo Server, GraphQL Yoga, and others
 - TypeScript support
-- Schema-first and code-first approaches
+- Schema-first approach
 
 ## Installation
 
 ```bash
-npm install @fire-shield/graphql @fire-shield/core graphql
+npm install @fire-shield/graphql@3.1.1 @fire-shield/core@3.1.1 graphql
 ```
 
 ## Quick Start
@@ -34,19 +33,23 @@ rbac.createRole('viewer', ['post:read']);
 ### 2. Add Directives to Schema
 
 ```graphql
-directive @requirePermission(permission: String!) on FIELD_DEFINITION | OBJECT
-directive @requireRole(role: String!) on FIELD_DEFINITION | OBJECT
+directive @hasPermission(permission: String!) on FIELD_DEFINITION
+directive @hasRole(role: String!) on FIELD_DEFINITION
+directive @hasAnyPermission(permissions: [String!]!) on FIELD_DEFINITION
+directive @hasAllPermissions(permissions: [String!]!) on FIELD_DEFINITION
+directive @notDenied(permission: String!) on FIELD_DEFINITION
+directive @isDenied(permission: String!) on FIELD_DEFINITION
 
 type Query {
-  posts: [Post!]! @requirePermission(permission: "post:read")
-  users: [User!]! @requirePermission(permission: "user:read")
-  adminStats: AdminStats! @requireRole(role: "admin")
+  posts: [Post!]! @hasPermission(permission: "post:read")
+  users: [User!]! @hasPermission(permission: "user:read")
+  adminStats: AdminStats! @hasRole(role: "admin")
 }
 
 type Mutation {
-  createPost(input: CreatePostInput!): Post! @requirePermission(permission: "post:write")
-  deletePost(id: ID!): Boolean! @requirePermission(permission: "post:delete")
-  updateUser(id: ID!, input: UpdateUserInput!): User! @requirePermission(permission: "user:write")
+  createPost(input: CreatePostInput!): Post! @hasPermission(permission: "post:write")
+  deletePost(id: ID!): Boolean! @hasPermission(permission: "post:delete")
+  updateUser(id: ID!, input: UpdateUserInput!): User! @hasPermission(permission: "user:write")
 }
 
 type Post {
@@ -54,7 +57,7 @@ type Post {
   title: String!
   content: String!
   # Only editors and admins can see draft posts
-  draft: Boolean! @requirePermission(permission: "post:edit")
+  draft: Boolean! @hasPermission(permission: "post:edit")
 }
 ```
 
@@ -62,103 +65,283 @@ type Post {
 
 ```typescript
 import { ApolloServer } from '@apollo/server';
-import { createRBACDirectives, createRBACContext } from '@fire-shield/graphql';
+import { startStandaloneServer } from '@apollo/server/standalone';
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import {
+  applyFireShieldDirectives,
+  fireShieldDirectiveTypeDefs,
+} from '@fire-shield/graphql';
 
-const { requirePermissionDirective, requireRoleDirective } = createRBACDirectives(rbac);
+let schema = makeExecutableSchema({ typeDefs, resolvers });
+schema = applyFireShieldDirectives(schema);
 
-const server = new ApolloServer({
-  typeDefs,
-  resolvers,
-  // Add directives
-  schemaDirectives: {
-    requirePermission: requirePermissionDirective,
-    requireRole: requireRoleDirective
-  }
-});
+const server = new ApolloServer({ schema });
 
-// Add RBAC context
-app.use('/graphql', async (req, res) => {
-  const user = await getUserFromRequest(req);
-
-  await server.createHandler({
-    context: createRBACContext(rbac, user)
-  })(req, res);
+const { url } = await startStandaloneServer(server, {
+  context: async ({ req }) => {
+    const user = await getUserFromRequest(req);
+    return { rbac, user };
+  },
 });
 ```
 
 ## API
 
-### createRBACDirectives(rbac, options?)
+### `applyFireShieldDirectives(schema, config?)`
 
-Creates GraphQL directives for authorization.
+Applies all Fire Shield directives to a schema in one call.
 
 **Parameters:**
 ```typescript
-interface RBACDirectiveOptions {
-  onUnauthorized?: (result: AuthorizationResult, context: any) => void;
-}
-```
-
-**Returns:**
-```typescript
-{
-  requirePermissionDirective: SchemaDirectiveVisitor;
-  requireRoleDirective: SchemaDirectiveVisitor;
-}
+applyFireShieldDirectives(schema: GraphQLSchema, config?: {
+  hasPermission?: { directiveName?: string };
+  hasRole?: { directiveName?: string };
+  hasAnyPermission?: { directiveName?: string };
+  hasAllPermissions?: { directiveName?: string };
+}): GraphQLSchema
 ```
 
 **Example:**
 ```typescript
-const { requirePermissionDirective, requireRoleDirective } = createRBACDirectives(rbac, {
-  onUnauthorized: (result, context) => {
-    throw new GraphQLError('Access Denied: ' + result.reason, {
-      extensions: { code: 'FORBIDDEN' }
-    });
+import { applyFireShieldDirectives } from '@fire-shield/graphql';
+
+let schema = makeExecutableSchema({ typeDefs, resolvers });
+schema = applyFireShieldDirectives(schema);
+```
+
+### Individual Directive Factories
+
+You can also apply directives individually:
+
+```typescript
+import {
+  createHasPermissionDirective,
+  createHasRoleDirective,
+  createHasAnyPermissionDirective,
+  createHasAllPermissionsDirective,
+  createNotDeniedDirective,
+  createIsDeniedDirective,
+} from '@fire-shield/graphql';
+
+let schema = makeExecutableSchema({ typeDefs, resolvers });
+schema = createHasPermissionDirective()(schema);
+schema = createHasRoleDirective()(schema);
+schema = createHasAnyPermissionDirective()(schema);
+schema = createHasAllPermissionsDirective()(schema);
+schema = createNotDeniedDirective()(schema);
+schema = createIsDeniedDirective()(schema);
+```
+
+### `fireShieldDirectiveTypeDefs`
+
+A ready-made string containing all directive type definitions. Include it in your `typeDefs` to avoid writing them by hand:
+
+```typescript
+import { fireShieldDirectiveTypeDefs } from '@fire-shield/graphql';
+
+const typeDefs = `
+  ${fireShieldDirectiveTypeDefs}
+
+  type Query {
+    users: [User!]! @hasPermission(permission: "user:read")
   }
+`;
+```
+
+### `GraphQLRBACContext` Interface
+
+```typescript
+import type { GraphQLRBACContext } from '@fire-shield/graphql';
+
+interface GraphQLRBACContext {
+  rbac: RBAC;       // Fire Shield RBAC instance
+  user?: RBACUser;  // Current user with roles
+}
+```
+
+Extend it with your own context properties:
+
+```typescript
+interface MyContext extends GraphQLRBACContext {
+  db: Database;
+  logger: Logger;
+}
+```
+
+## Available Directives
+
+### @hasPermission
+
+Requires a specific permission:
+
+```graphql
+type Query {
+  users: [User!]! @hasPermission(permission: "user:read")
+}
+```
+
+### @hasRole
+
+Requires a specific role:
+
+```graphql
+type Mutation {
+  deleteUser(id: ID!): Boolean! @hasRole(role: "admin")
+}
+```
+
+### @hasAnyPermission
+
+Requires at least one of the specified permissions:
+
+```graphql
+type Query {
+  posts: [Post!]! @hasAnyPermission(permissions: ["post:read", "post:write"])
+}
+```
+
+### @hasAllPermissions
+
+Requires all of the specified permissions:
+
+```graphql
+type Mutation {
+  deletePost(id: ID!): Boolean!
+    @hasAllPermissions(permissions: ["post:delete", "post:admin"])
+}
+```
+
+### @notDenied
+
+Blocks access if the given permission is explicitly denied for the user:
+
+```graphql
+type Query {
+  sensitiveData: JSON! @notDenied(permission: "data:sensitive")
+}
+```
+
+### @isDenied
+
+Only executes the field resolver if the given permission IS explicitly denied for the user (useful for returning restricted fallback data):
+
+```graphql
+type Query {
+  restrictedMessage: String @isDenied(permission: "data:sensitive")
+}
+```
+
+## Context Requirements
+
+The GraphQL context must include `rbac` and optionally `user`:
+
+```typescript
+const context = ({ req }) => ({
+  rbac: myRBACInstance,
+  user: {
+    id: req.user.id,
+    roles: req.user.roles,
+    // Optional: direct permissions
+    permissions: req.user.permissions,
+  },
 });
 ```
 
-### createRBACContext(rbac, user)
+## Error Handling
 
-Creates GraphQL context with RBAC utilities.
+The directives throw `GraphQLError` with specific error codes:
 
-**Example:**
 ```typescript
-const context = createRBACContext(rbac, user);
-
-// In resolvers:
-const canEdit = context.can('post:edit');
-const isAdmin = context.hasRole('admin');
+{
+  extensions: {
+    code: 'UNAUTHENTICATED' | 'FORBIDDEN' | 'RBAC_NOT_CONFIGURED',
+    requiredPermission?: string,
+    requiredRole?: string,
+    requiredPermissions?: string[],
+  }
+}
 ```
 
-### Resolver Middleware
-
-Protect resolvers programmatically:
+Example error handler:
 
 ```typescript
-import { requirePermission, requireRole } from '@fire-shield/graphql';
+const server = new ApolloServer({
+  schema,
+  formatError: (error) => {
+    if (error.extensions?.code === 'FORBIDDEN') {
+      return {
+        message: 'You do not have permission to access this resource',
+        extensions: error.extensions,
+      };
+    }
+    return error;
+  },
+});
+```
 
+## Advanced Usage
+
+### Custom Directive Names
+
+```typescript
+const schema = applyFireShieldDirectives(baseSchema, {
+  hasPermission: { directiveName: 'requiresPermission' },
+  hasRole: { directiveName: 'requiresRole' },
+});
+```
+
+Then use in schema:
+
+```graphql
+directive @requiresPermission(permission: String!) on FIELD_DEFINITION
+directive @requiresRole(role: String!) on FIELD_DEFINITION
+
+type Query {
+  users: [User!]! @requiresPermission(permission: "user:read")
+}
+```
+
+### Programmatic Permission Checks
+
+You can also check permissions directly in resolvers:
+
+```typescript
 const resolvers = {
   Query: {
-    posts: requirePermission('post:read', async (parent, args, context) => {
-      return await db.post.findMany();
-    }),
-
-    adminStats: requireRole('admin', async (parent, args, context) => {
-      return await getAdminStatistics();
-    })
+    users: (_, __, context: GraphQLRBACContext) => {
+      // Manual check if needed
+      if (!context.rbac.hasPermission(context.user, 'user:read')) {
+        throw new GraphQLError('Permission denied');
+      }
+      return fetchUsers();
+    },
   },
+};
+```
 
+### Dynamic Authorization in Resolvers
+
+For complex authorization logic:
+
+```typescript
+const resolvers = {
   Mutation: {
-    createPost: requirePermission('post:write', async (parent, { input }, context) => {
-      return await db.post.create({ data: input });
-    }),
+    updatePost: async (parent, { id, input }, context: GraphQLRBACContext) => {
+      const post = await db.post.findUnique({ where: { id } });
 
-    deletePost: requirePermission('post:delete', async (parent, { id }, context) => {
-      await db.post.delete({ where: { id } });
-      return true;
-    })
-  }
+      // Users can only edit their own posts unless they're admin
+      const isOwner = context.user?.id === post.authorId;
+      const isAdmin = context.user?.roles.includes('admin');
+
+      if (!isOwner && !isAdmin) {
+        throw new GraphQLError('Access Denied', {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+
+      return await db.post.update({ where: { id }, data: input });
+    },
+  },
 };
 ```
 
@@ -168,31 +351,38 @@ const resolvers = {
 import { ApolloServer } from '@apollo/server';
 import { startStandaloneServer } from '@apollo/server/standalone';
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import { createRBACDirectives, createRBACContext } from '@fire-shield/graphql';
+import {
+  applyFireShieldDirectives,
+  fireShieldDirectiveTypeDefs,
+} from '@fire-shield/graphql';
 
-const { requirePermissionDirective, requireRoleDirective } = createRBACDirectives(rbac);
+const typeDefs = `
+  ${fireShieldDirectiveTypeDefs}
 
-let schema = makeExecutableSchema({
-  typeDefs,
-  resolvers
-});
+  type Query {
+    posts: [Post!]! @hasPermission(permission: "post:read")
+    post(id: ID!): Post
+  }
 
-// Apply directives
-schema = requirePermissionDirective(schema);
-schema = requireRoleDirective(schema);
+  type Mutation {
+    createPost(input: CreatePostInput!): Post! @hasPermission(permission: "post:write")
+    deletePost(id: ID!): Boolean! @hasPermission(permission: "post:delete")
+  }
+`;
 
-const server = new ApolloServer({
-  schema
-});
+let schema = makeExecutableSchema({ typeDefs, resolvers });
+schema = applyFireShieldDirectives(schema);
+
+const server = new ApolloServer({ schema });
 
 const { url } = await startStandaloneServer(server, {
   context: async ({ req }) => {
     const user = await getUserFromToken(req.headers.authorization);
-    return createRBACContext(rbac, user);
-  }
+    return { rbac, user };
+  },
 });
 
-console.log(`🚀 Server ready at ${url}`);
+console.log(`Server ready at ${url}`);
 ```
 
 ## Usage with GraphQL Yoga
@@ -200,25 +390,30 @@ console.log(`🚀 Server ready at ${url}`);
 ```typescript
 import { createYoga } from 'graphql-yoga';
 import { createServer } from 'node:http';
-import { createRBACDirectives, createRBACContext } from '@fire-shield/graphql';
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import {
+  applyFireShieldDirectives,
+  fireShieldDirectiveTypeDefs,
+} from '@fire-shield/graphql';
 
-const { requirePermissionDirective, requireRoleDirective } = createRBACDirectives(rbac);
+const typeDefs = `
+  ${fireShieldDirectiveTypeDefs}
 
-let schema = makeExecutableSchema({
-  typeDefs,
-  resolvers
-});
+  type Query {
+    posts: [Post!]! @hasPermission(permission: "post:read")
+  }
+`;
 
-schema = requirePermissionDirective(schema);
-schema = requireRoleDirective(schema);
+let schema = makeExecutableSchema({ typeDefs, resolvers });
+schema = applyFireShieldDirectives(schema);
 
 const yoga = createYoga({
   schema,
   context: async ({ request }) => {
     const token = request.headers.get('authorization');
     const user = await getUserFromToken(token);
-    return createRBACContext(rbac, user);
-  }
+    return { rbac, user };
+  },
 });
 
 const server = createServer(yoga);
@@ -238,118 +433,14 @@ type User {
   email: String!
 
   # Only visible to admins
-  internalNotes: String @requireRole(role: "admin")
+  internalNotes: String @hasRole(role: "admin")
 
   # Only visible if user has permission
-  privateData: JSON @requirePermission(permission: "user:private")
+  privateData: JSON @hasPermission(permission: "user:private")
 
-  # Only visible to the user themselves or admins
-  apiKeys: [APIKey!]! @requirePermission(permission: "user:api-keys")
+  # Only visible with explicit permission
+  apiKeys: [APIKey!]! @hasPermission(permission: "user:api-keys")
 }
-```
-
-## Dynamic Authorization in Resolvers
-
-For complex authorization logic:
-
-```typescript
-const resolvers = {
-  Query: {
-    post: async (parent, { id }, context) => {
-      const post = await db.post.findUnique({ where: { id } });
-
-      // Check if user can view this post
-      if (!post.published && !context.can('post:view-unpublished')) {
-        throw new GraphQLError('Post not found', {
-          extensions: { code: 'NOT_FOUND' }
-        });
-      }
-
-      return post;
-    }
-  },
-
-  Mutation: {
-    updatePost: async (parent, { id, input }, context) => {
-      const post = await db.post.findUnique({ where: { id } });
-
-      // Users can only edit their own posts unless they're admin
-      const canEdit =
-        context.user.id === post.authorId ||
-        context.hasRole('admin');
-
-      if (!canEdit) {
-        throw new GraphQLError('Access Denied', {
-          extensions: { code: 'FORBIDDEN' }
-        });
-      }
-
-      return await db.post.update({
-        where: { id },
-        data: input
-      });
-    }
-  },
-
-  User: {
-    // Field resolver with authorization
-    email: (parent, args, context) => {
-      // Users can only see their own email unless admin
-      if (context.user.id !== parent.id && !context.hasRole('admin')) {
-        return null; // Hide email
-      }
-      return parent.email;
-    }
-  }
-};
-```
-
-## Context Utilities
-
-The RBAC context provides helpful utilities:
-
-```typescript
-const context = createRBACContext(rbac, user);
-
-// Permission checks
-context.can('post:write'); // boolean
-context.cannot('admin:access'); // boolean
-context.hasAnyPermission(['post:write', 'post:delete']); // boolean
-context.hasAllPermissions(['post:read', 'post:write']); // boolean
-
-// Role checks
-context.hasRole('admin'); // boolean
-context.hasAnyRole(['admin', 'editor']); // boolean
-context.hasAllRoles(['user', 'verified']); // boolean
-
-// User info
-context.user; // RBACUser | undefined
-context.rbac; // RBAC instance
-```
-
-## Error Handling
-
-Customize error responses:
-
-```typescript
-const { requirePermissionDirective, requireRoleDirective } = createRBACDirectives(rbac, {
-  onUnauthorized: (result, context) => {
-    // Log unauthorized attempts
-    console.log('Unauthorized access:', {
-      user: context.user?.id,
-      reason: result.reason
-    });
-
-    // Throw custom GraphQL error
-    throw new GraphQLError('You do not have permission to access this resource', {
-      extensions: {
-        code: 'FORBIDDEN',
-        reason: result.reason,
-        requiredPermission: result.permission
-      }
-    });
-  }
-});
 ```
 
 ## Subscription Authorization
@@ -358,159 +449,42 @@ Protect GraphQL subscriptions:
 
 ```graphql
 type Subscription {
-  postCreated: Post! @requirePermission(permission: "post:subscribe")
-  adminNotifications: AdminNotification! @requireRole(role: "admin")
+  postCreated: Post! @hasPermission(permission: "post:subscribe")
+  adminNotifications: AdminNotification! @hasRole(role: "admin")
 }
 ```
+
+## TypeScript Support
+
+Full type definitions included:
 
 ```typescript
+import type { GraphQLRBACContext } from '@fire-shield/graphql';
+
+interface MyContext extends GraphQLRBACContext {
+  db: Database;
+  logger: Logger;
+}
+
 const resolvers = {
-  Subscription: {
-    postCreated: {
-      subscribe: requirePermission('post:subscribe', (parent, args, context) => {
-        return pubsub.asyncIterator(['POST_CREATED']);
-      })
+  Query: {
+    users: (_, __, context: MyContext) => {
+      context.rbac.hasPermission(context.user, 'user:read');
+      context.logger.info('Fetching users');
+      return context.db.users.findMany();
     },
-
-    adminNotifications: {
-      subscribe: requireRole('admin', (parent, args, context) => {
-        return pubsub.asyncIterator(['ADMIN_NOTIFICATION']);
-      })
-    }
-  }
+  },
 };
-```
-
-## Type-Level Authorization
-
-Protect entire types:
-
-```graphql
-type AdminStats @requireRole(role: "admin") {
-  totalUsers: Int!
-  totalPosts: Int!
-  revenue: Float!
-}
-
-type InternalReport @requirePermission(permission: "reports:internal") {
-  id: ID!
-  data: JSON!
-  generatedAt: DateTime!
-}
 ```
 
 ## Best Practices
 
 1. **Use directives for simple checks** - Clean and declarative
-2. **Use resolver middleware for complex logic** - More flexibility
+2. **Use resolver logic for complex authorization** - More flexibility
 3. **Combine field-level and resolver authorization** - Defense in depth
 4. **Always validate on the server** - Never trust client checks
-5. **Cache permission results** - Enable v2.2.0 caching for performance
+5. **Cache permission results** - Enable caching for performance
 6. **Provide clear error messages** - Help clients understand why access was denied
-
-## Complete Example
-
-```typescript
-import { ApolloServer } from '@apollo/server';
-import { startStandaloneServer } from '@apollo/server/standalone';
-import { makeExecutableSchema } from '@graphql-tools/schema';
-import { RBAC } from '@fire-shield/core';
-import {
-  createRBACDirectives,
-  createRBACContext,
-  requirePermission
-} from '@fire-shield/graphql';
-
-// Initialize RBAC
-const rbac = new RBAC({
-  enableCache: true, // Enable v2.2.0 caching
-  cacheTTL: 60000
-});
-
-rbac.createRole('admin', ['*']);
-rbac.createRole('editor', ['post:read', 'post:write', 'post:edit']);
-rbac.createRole('viewer', ['post:read']);
-
-// GraphQL schema
-const typeDefs = `
-  directive @requirePermission(permission: String!) on FIELD_DEFINITION | OBJECT
-  directive @requireRole(role: String!) on FIELD_DEFINITION | OBJECT
-
-  type Query {
-    posts: [Post!]! @requirePermission(permission: "post:read")
-    post(id: ID!): Post
-  }
-
-  type Mutation {
-    createPost(input: CreatePostInput!): Post! @requirePermission(permission: "post:write")
-    updatePost(id: ID!, input: UpdatePostInput!): Post!
-    deletePost(id: ID!): Boolean! @requirePermission(permission: "post:delete")
-  }
-
-  type Post {
-    id: ID!
-    title: String!
-    content: String!
-    published: Boolean!
-    draft: String @requirePermission(permission: "post:edit")
-  }
-
-  input CreatePostInput {
-    title: String!
-    content: String!
-  }
-
-  input UpdatePostInput {
-    title: String
-    content: String
-  }
-`;
-
-// Resolvers
-const resolvers = {
-  Query: {
-    posts: async () => await db.post.findMany(),
-    post: async (parent, { id }) => await db.post.findUnique({ where: { id } })
-  },
-
-  Mutation: {
-    createPost: async (parent, { input }, context) => {
-      return await db.post.create({
-        data: { ...input, authorId: context.user.id }
-      });
-    },
-
-    updatePost: requirePermission('post:write', async (parent, { id, input }, context) => {
-      return await db.post.update({ where: { id }, data: input });
-    }),
-
-    deletePost: async (parent, { id }, context) => {
-      await db.post.delete({ where: { id } });
-      return true;
-    }
-  }
-};
-
-// Create schema with directives
-const { requirePermissionDirective, requireRoleDirective } = createRBACDirectives(rbac);
-
-let schema = makeExecutableSchema({ typeDefs, resolvers });
-schema = requirePermissionDirective(schema);
-schema = requireRoleDirective(schema);
-
-// Create Apollo Server
-const server = new ApolloServer({ schema });
-
-const { url } = await startStandaloneServer(server, {
-  context: async ({ req }) => {
-    const token = req.headers.authorization?.replace('Bearer ', '');
-    const user = await getUserFromToken(token);
-    return createRBACContext(rbac, user);
-  }
-});
-
-console.log(`🚀 Server ready at ${url}`);
-```
 
 ## Next Steps
 

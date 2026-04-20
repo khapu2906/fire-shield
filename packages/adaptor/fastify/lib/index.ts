@@ -1,6 +1,5 @@
 import type { FastifyRequest, FastifyReply, HookHandlerDoneFunction, preHandlerHookHandler } from 'fastify';
-import { RBAC, type RBACUser, type AuthorizationResult } from '@fire-shield/core';
-import type { MiddlewareContext } from '@fire-shield/core/lib/types/user.types';
+import { RBAC, type RBACUser, type AuthorizationResult, type MiddlewareContext } from '@fire-shield/core';
 
 /**
  * Extended Fastify Request interface with user

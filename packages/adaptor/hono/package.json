@@ -1,6 +1,6 @@
 {
   "name": "@fire-shield/hono",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Hono adapter for RBAC authorization middleware",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,14 +10,27 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
   "files": [
     "dist"
   ],
-  "keywords": ["rbac", "hono", "authorization", "middleware", "guards"],
+  "keywords": [
+    "rbac",
+    "hono",
+    "authorization",
+    "middleware",
+    "guards"
+  ],
   "author": "Fire Shield Team",
   "license": "DIB",
   "dependencies": {
-    "@fire-shield/core": "^3.1.0"
+    "@fire-shield/core": "^3.1.1"
   },
   "peerDependencies": {
     "hono": "^4.0.0"

@@ -12,7 +12,7 @@ This folder contains comprehensive API documentation for all Fire Shield package
 
 ## Current Version
 
-**Version**: 3.0.0
+**Version**: 3.1.1
 
 All features documented here are **fully implemented** and available in the current release.
 
@@ -71,7 +71,12 @@ Working code examples are available in:
 
 ## Version History
 
-### v3.0.0 (Current)
+### v3.1.1 (Current)
+- **Fixed**: `MiddlewareContext` exported from public API (no longer requires internal import path)
+- **Fixed**: `react`, `vue`, `angular` adaptors updated to depend on `^3.1.1` of core
+- **Docs**: Added missing types (`RBACContext`, `MiddlewareContext`, `RBACPlugin`) and methods (`registerPlugin`, `getUserPermissions`, `compactMemory`, etc.)
+
+### v3.0.0
 - **Added**: Plugin system for extensibility
 - **Removed**: `RBAC.fromFile()` and `RBAC.fromFileSync()` (use `fromJSONConfig()` instead)
 - **Enhanced**: Platform independence (removed fs module dependency)

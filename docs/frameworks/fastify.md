@@ -5,7 +5,7 @@ Fire Shield provides plugins and hooks for Fastify applications to protect route
 ## Installation
 
 ```bash
-npm install @fire-shield/fastify @fire-shield/core fastify
+npm install @fire-shield/fastify@3.1.1 @fire-shield/core@3.1.1 fastify
 ```
 
 ## Setup
@@ -15,7 +15,7 @@ npm install @fire-shield/fastify @fire-shield/core fastify
 ```typescript
 import Fastify from 'fastify'
 import { RBAC } from '@fire-shield/core'
-import { createFastifyRBAC } from '@fire-shield/fastify'
+import { FastifyRBACAdapter, fastifyRBACPlugin } from '@fire-shield/fastify'
 
 const fastify = Fastify()
 const rbac = new RBAC()
@@ -25,46 +25,61 @@ rbac.createRole('admin', ['posts:*', 'users:*'])
 rbac.createRole('editor', ['posts:read', 'posts:write'])
 rbac.createRole('viewer', ['posts:read'])
 
-// Create RBAC plugin
-const { rbacPlugin, requirePermission, requireRole } = createFastifyRBAC(rbac, {
+// Create RBAC adapter
+const rbacHooks = new FastifyRBACAdapter(rbac, {
   getUser: (request) => request.user
 })
 
-// Register plugin
-fastify.register(rbacPlugin)
+// Optionally register as a Fastify plugin (decorates fastify.rbac and fastify.authorize)
+fastify.register(fastifyRBACPlugin(rbac))
 ```
 
 ## Route Protection
 
-### requirePermission
+### adapter.permission
 
-Protect routes with permission requirements:
+Protect routes with a permission requirement:
 
 ```typescript
 // Single permission
 fastify.post('/posts', {
-  preHandler: requirePermission('posts:write')
+  preHandler: rbacHooks.permission('posts:write')
 }, async (request, reply) => {
   return { message: 'Post created' }
 })
+```
 
-// Multiple permissions (all required)
+### adapter.any / adapter.all
+
+Require any or all of a set of permissions:
+
+```typescript
+// Require at least one permission
+fastify.get('/admin', {
+  preHandler: rbacHooks.any('admin:access', 'moderator:access')
+}, async (request, reply) => {
+  return { message: 'Admin panel' }
+})
+
+// Require all permissions
 fastify.delete('/posts/:id', {
-  preHandler: requirePermission(['posts:delete', 'posts:own'])
+  preHandler: rbacHooks.all('posts:delete', 'posts:own')
 }, async (request, reply) => {
   return { message: 'Post deleted' }
 })
 ```
 
-### requireAnyPermission
+### requirePermission
 
-Require at least one of multiple permissions:
+Use the standalone function when you need a one-off hook without a shared adapter:
 
 ```typescript
-fastify.get('/admin', {
-  preHandler: requireAnyPermission(['admin:access', 'moderator:access'])
+import { requirePermission } from '@fire-shield/fastify'
+
+fastify.post('/posts', {
+  preHandler: requirePermission('posts:write', { rbac })
 }, async (request, reply) => {
-  return { message: 'Admin panel' }
+  return { message: 'Post created' }
 })
 ```
 
@@ -73,30 +88,37 @@ fastify.get('/admin', {
 Protect routes with role requirements:
 
 ```typescript
+import { requireRole } from '@fire-shield/fastify'
+
 // Single role
 fastify.get('/admin/users', {
-  preHandler: requireRole('admin')
+  preHandler: requireRole('admin', { rbac })
 }, async (request, reply) => {
   return { users: [] }
 })
+```
 
-// Multiple roles (all required)
-fastify.post('/admin/critical', {
-  preHandler: requireRole(['admin', 'verified'])
+### adapter.role
+
+```typescript
+fastify.get('/admin/users', {
+  preHandler: rbacHooks.role('admin')
 }, async (request, reply) => {
-  return { message: 'Critical action performed' }
+  return { users: [] }
 })
 ```
 
-### requireAnyRole
+### requireResourceAction
 
-Require at least one of multiple roles:
+Check permissions by resource and action:
 
 ```typescript
-fastify.get('/dashboard', {
-  preHandler: requireAnyRole(['admin', 'editor', 'viewer'])
+import { requireResourceAction } from '@fire-shield/fastify'
+
+fastify.delete('/users/:id', {
+  preHandler: requireResourceAction('users', 'delete', { rbac })
 }, async (request, reply) => {
-  return { dashboard: 'data' }
+  return { message: 'User deleted' }
 })
 ```
 
@@ -119,13 +141,13 @@ By default, Fire Shield throws a Fastify error with `403 Forbidden`:
 Customize the error response:
 
 ```typescript
-const { rbacPlugin, requirePermission } = createFastifyRBAC(rbac, {
+const rbacHooks = new FastifyRBACAdapter(rbac, {
   getUser: (request) => request.user,
-  onUnauthorized: (request, reply, permission) => {
+  onUnauthorized: (result, request, reply) => {
     reply.code(403).send({
       error: 'Access Denied',
-      message: `You need ${permission} permission`,
-      requiredPermission: permission
+      message: result.reason,
+      requiredPermission: result.reason
     })
   }
 })
@@ -173,7 +195,7 @@ fastify.decorate('authenticate', async (request, reply) => {
 fastify.post('/posts', {
   preHandler: [
     fastify.authenticate,
-    requirePermission('posts:write')
+    rbacHooks.permission('posts:write')
   ]
 }, async (request, reply) => {
   return { message: 'Post created' }
@@ -201,7 +223,7 @@ fastify.addHook('preHandler', async (request, reply) => {
 
 // Protected route
 fastify.delete('/posts/:id', {
-  preHandler: requirePermission('posts:delete')
+  preHandler: rbacHooks.permission('posts:delete')
 }, async (request, reply) => {
   return { message: 'Post deleted' }
 })
@@ -209,21 +231,16 @@ fastify.delete('/posts/:id', {
 
 ## Programmatic Permission Checks
 
-Access RBAC in route handlers:
+Access the authorization result in route handlers via `request.authorization`:
 
 ```typescript
 fastify.get('/posts/:id', async (request, reply) => {
   const post = await getPost(request.params.id)
 
-  // Check permissions programmatically
-  const response = {
-    ...post,
-    canEdit: request.rbac.can('posts:edit'),
-    canDelete: request.rbac.can('posts:delete'),
-    canPublish: request.rbac.can('posts:publish')
-  }
+  // request.authorization is set by the RBAC hook after a successful check
+  const authorized = (request as any).authorization?.allowed
 
-  return response
+  return post
 })
 ```
 
@@ -235,7 +252,7 @@ fastify.get('/posts/:id', async (request, reply) => {
 // Admin routes plugin
 async function adminRoutes(fastify, options) {
   // All admin routes require admin role
-  fastify.addHook('preHandler', requireRole('admin'))
+  fastify.addHook('preHandler', rbacHooks.role('admin'))
 
   fastify.get('/users', async (request, reply) => {
     return { users: [] }
@@ -255,7 +272,7 @@ fastify.register(adminRoutes, { prefix: '/admin' })
 // Posts routes plugin
 async function postsRoutes(fastify, options) {
   // All routes require read permission
-  fastify.addHook('preHandler', requirePermission('posts:read'))
+  fastify.addHook('preHandler', rbacHooks.permission('posts:read'))
 
   fastify.get('/', async (request, reply) => {
     return { posts: [] }
@@ -263,14 +280,14 @@ async function postsRoutes(fastify, options) {
 
   // Additional permission for write
   fastify.post('/', {
-    preHandler: requirePermission('posts:write')
+    preHandler: rbacHooks.permission('posts:write')
   }, async (request, reply) => {
     return { message: 'Post created' }
   })
 
   // Additional permission for delete
   fastify.delete('/:id', {
-    preHandler: requirePermission('posts:delete')
+    preHandler: rbacHooks.permission('posts:delete')
   }, async (request, reply) => {
     return { message: 'Post deleted' }
   })
@@ -284,23 +301,22 @@ fastify.register(postsRoutes, { prefix: '/posts' })
 Check permissions based on resource ownership:
 
 ```typescript
-fastify.delete('/posts/:id', async (request, reply) => {
-  const post = await getPost(request.params.id)
+fastify.delete('/posts/:id',
+  { preHandler: rbacHooks.permission('posts:delete') },
+  async (request, reply) => {
+    const post = await getPost(request.params.id)
 
-  // Check if user owns the post
-  const isOwner = post.authorId === request.user.id
+    // Check if user owns the post
+    const isOwner = post.authorId === request.user.id
 
-  // Check permission
-  const canDelete = request.rbac.can('posts:delete') ||
-    (isOwner && request.rbac.can('posts:delete:own'))
+    if (!isOwner) {
+      return reply.code(403).send({ error: 'Forbidden' })
+    }
 
-  if (!canDelete) {
-    return reply.code(403).send({ error: 'Forbidden' })
+    await deletePost(request.params.id)
+    return { message: 'Post deleted' }
   }
-
-  await deletePost(request.params.id)
-  return { message: 'Post deleted' }
-})
+)
 ```
 
 ## TypeScript Support
@@ -311,24 +327,13 @@ Full TypeScript support with type definitions:
 import { FastifyRequest, FastifyReply } from 'fastify'
 import { RBACUser } from '@fire-shield/core'
 
-// Extend Fastify types
-declare module 'fastify' {
-  interface FastifyRequest {
-    user?: RBACUser
-    rbac?: {
-      can: (permission: string) => boolean
-      hasRole: (role: string) => boolean
-    }
-  }
-}
+// Fastify Request is already extended by @fire-shield/fastify:
+// request.user?: RBACUser
 
 // Type-safe route handler
 fastify.get<{
   Params: { id: string }
 }>('/posts/:id', async (request, reply) => {
-  if (request.rbac?.can('posts:edit')) {
-    // Type-safe access
-  }
   return { id: request.params.id }
 })
 ```
@@ -340,7 +345,7 @@ fastify.get<{
 ```typescript
 // ✅ Good: Apply to all routes in plugin
 async function adminRoutes(fastify) {
-  fastify.addHook('preHandler', requireRole('admin'))
+  fastify.addHook('preHandler', rbacHooks.role('admin'))
 
   fastify.get('/users', getUsers)
   fastify.post('/users', createUser)
@@ -349,10 +354,10 @@ async function adminRoutes(fastify) {
 
 // ❌ Avoid: Repeat on every route
 fastify.get('/admin/users', {
-  preHandler: requireRole('admin')
+  preHandler: rbacHooks.role('admin')
 }, getUsers)
 fastify.post('/admin/users', {
-  preHandler: requireRole('admin')
+  preHandler: rbacHooks.role('admin')
 }, createUser)
 ```
 
@@ -363,14 +368,14 @@ fastify.post('/admin/users', {
 fastify.post('/posts', {
   preHandler: [
     fastify.authenticate,
-    requirePermission('posts:write'),
+    rbacHooks.permission('posts:write'),
     validatePostData
   ]
 }, createPost)
 
 // ✅ Also good: Single combined handler
 fastify.post('/posts', {
-  preHandler: requirePermission('posts:write')
+  preHandler: rbacHooks.permission('posts:write')
 }, createPost)
 ```
 
@@ -378,13 +383,13 @@ fastify.post('/posts', {
 
 ```typescript
 // ✅ Good: Custom error handling
-const { rbacPlugin } = createFastifyRBAC(rbac, {
+const rbacHooks = new FastifyRBACAdapter(rbac, {
   getUser: (request) => request.user,
-  onUnauthorized: (request, reply, permission) => {
+  onUnauthorized: (result, request, reply) => {
     request.log.warn({
       path: request.url,
       user: request.user?.id,
-      permission
+      reason: result.reason
     }, 'RBAC access denied')
 
     reply.code(403).send({
@@ -405,7 +410,7 @@ fastify.post('/posts', {
     summary: 'Create post',
     security: [{ bearerAuth: [] }]
   },
-  preHandler: requirePermission('posts:write')
+  preHandler: rbacHooks.permission('posts:write')
 }, async (request, reply) => {
   return { message: 'Post created' }
 })
@@ -462,7 +467,7 @@ fastify.post('/posts', {
       }
     }
   },
-  preHandler: requirePermission('posts:write')
+  preHandler: rbacHooks.permission('posts:write')
 }, async (request, reply) => {
   return { message: 'Post created' }
 })
@@ -473,7 +478,7 @@ fastify.post('/posts', {
 ```typescript
 import Fastify from 'fastify'
 import { RBAC } from '@fire-shield/core'
-import { createFastifyRBAC } from '@fire-shield/fastify'
+import { FastifyRBACAdapter, fastifyRBACPlugin } from '@fire-shield/fastify'
 import fastifyJwt from '@fastify/jwt'
 
 const fastify = Fastify({
@@ -492,18 +497,19 @@ fastify.register(fastifyJwt, {
   secret: 'your-secret-key'
 })
 
-// RBAC plugin
-const { rbacPlugin, requirePermission, requireRole } = createFastifyRBAC(rbac, {
+// RBAC adapter
+const rbacHooks = new FastifyRBACAdapter(rbac, {
   getUser: (request) => request.user,
-  onUnauthorized: (request, reply, permission) => {
+  onUnauthorized: (result, request, reply) => {
     reply.code(403).send({
       error: 'Forbidden',
-      message: `Permission ${permission} required`
+      message: result.reason || 'Insufficient permissions'
     })
   }
 })
 
-fastify.register(rbacPlugin)
+// Register RBAC plugin (optional, adds fastify.rbac and fastify.authorize decorators)
+fastify.register(fastifyRBACPlugin(rbac))
 
 // Authentication decorator
 fastify.decorate('authenticate', async (request, reply) => {
@@ -523,7 +529,7 @@ fastify.get('/health', async () => {
 fastify.get('/posts', {
   preHandler: [
     fastify.authenticate,
-    requirePermission('posts:read')
+    rbacHooks.permission('posts:read')
   ]
 }, async () => {
   return { posts: [] }
@@ -532,7 +538,7 @@ fastify.get('/posts', {
 fastify.post('/posts', {
   preHandler: [
     fastify.authenticate,
-    requirePermission('posts:write')
+    rbacHooks.permission('posts:write')
   ]
 }, async () => {
   return { message: 'Post created' }
@@ -541,7 +547,7 @@ fastify.post('/posts', {
 fastify.delete('/posts/:id', {
   preHandler: [
     fastify.authenticate,
-    requirePermission('posts:delete')
+    rbacHooks.permission('posts:delete')
   ]
 }, async () => {
   return { message: 'Post deleted' }
@@ -549,10 +555,7 @@ fastify.delete('/posts/:id', {
 
 // Admin routes
 async function adminRoutes(fastify) {
-  fastify.addHook('preHandler', [
-    fastify.authenticate,
-    requireRole('admin')
-  ])
+  fastify.addHook('preHandler', rbacHooks.role('admin'))
 
   fastify.get('/users', async () => {
     return { users: [] }

@@ -5,7 +5,7 @@ Fire Shield provides middleware for Express applications to protect routes with 
 ## Installation
 
 ```bash
-npm install @fire-shield/express @fire-shield/core express
+npm install @fire-shield/express@3.1.1 @fire-shield/core@3.1.1 express
 ```
 
 ## Setup
@@ -15,7 +15,7 @@ npm install @fire-shield/express @fire-shield/core express
 ```typescript
 import express from 'express'
 import { RBAC } from '@fire-shield/core'
-import { createExpressRBAC } from '@fire-shield/express'
+import { ExpressRBACAdapter } from '@fire-shield/express'
 
 const app = express()
 const rbac = new RBAC()
@@ -25,48 +25,68 @@ rbac.createRole('admin', ['posts:*', 'users:*'])
 rbac.createRole('editor', ['posts:read', 'posts:write'])
 rbac.createRole('viewer', ['posts:read'])
 
-// Create RBAC middleware
-const rbacMiddleware = createExpressRBAC(rbac, {
+// Create RBAC adapter
+const rbacMiddleware = new ExpressRBACAdapter(rbac, {
   getUser: (req) => req.user // Get user from request
 })
-
-// Use middleware
-app.use(rbacMiddleware.attachRBAC())
 ```
 
 ## Middleware
 
 ### requirePermission
 
-Protect routes with permission requirements:
+Protect routes with a permission requirement:
 
 ```typescript
+import { requirePermission } from '@fire-shield/express'
+
 // Require single permission
 app.post('/posts',
-  rbacMiddleware.requirePermission('posts:write'),
+  requirePermission('posts:write', { rbac }),
   (req, res) => {
     res.json({ message: 'Post created' })
   }
 )
 
-// Require multiple permissions (all required)
 app.delete('/posts/:id',
-  rbacMiddleware.requirePermission(['posts:delete', 'posts:own']),
+  requirePermission('posts:delete', { rbac }),
   (req, res) => {
     res.json({ message: 'Post deleted' })
   }
 )
 ```
 
-### requireAnyPermission
+### adapter.permission
 
-Require at least one of multiple permissions:
+Use the adapter instance to check a permission (picks up shared options automatically):
 
 ```typescript
+app.post('/posts',
+  rbacMiddleware.permission('posts:write'),
+  (req, res) => {
+    res.json({ message: 'Post created' })
+  }
+)
+```
+
+### adapter.any / adapter.all
+
+Require any or all of a set of permissions:
+
+```typescript
+// Require at least one permission
 app.get('/admin',
-  rbacMiddleware.requireAnyPermission(['admin:access', 'moderator:access']),
+  rbacMiddleware.any('admin:access', 'moderator:access'),
   (req, res) => {
     res.json({ message: 'Admin panel' })
+  }
+)
+
+// Require all permissions
+app.delete('/posts/:id',
+  rbacMiddleware.all('posts:delete', 'posts:own'),
+  (req, res) => {
+    res.json({ message: 'Post deleted' })
   }
 )
 ```
@@ -76,32 +96,39 @@ app.get('/admin',
 Protect routes with role requirements:
 
 ```typescript
+import { requireRole } from '@fire-shield/express'
+
 // Require single role
 app.get('/admin/users',
-  rbacMiddleware.requireRole('admin'),
+  requireRole('admin', { rbac }),
   (req, res) => {
     res.json({ users: [] })
   }
 )
+```
 
-// Require multiple roles (all required)
-app.post('/admin/critical',
-  rbacMiddleware.requireRole(['admin', 'verified']),
+### adapter.role
+
+```typescript
+app.get('/admin/users',
+  rbacMiddleware.role('admin'),
   (req, res) => {
-    res.json({ message: 'Critical action performed' })
+    res.json({ users: [] })
   }
 )
 ```
 
-### requireAnyRole
+### requireResourceAction
 
-Require at least one of multiple roles:
+Check permissions by resource and action:
 
 ```typescript
-app.get('/dashboard',
-  rbacMiddleware.requireAnyRole(['admin', 'editor', 'viewer']),
+import { requireResourceAction } from '@fire-shield/express'
+
+app.delete('/users/:id',
+  requireResourceAction('users', 'delete', { rbac }),
   (req, res) => {
-    res.json({ dashboard: 'data' })
+    res.json({ message: 'User deleted' })
   }
 )
 ```
@@ -125,13 +152,13 @@ By default, Fire Shield returns `403 Forbidden` when permission is denied:
 Customize the error response:
 
 ```typescript
-const rbacMiddleware = createExpressRBAC(rbac, {
+const rbacMiddleware = new ExpressRBACAdapter(rbac, {
   getUser: (req) => req.user,
-  onUnauthorized: (req, res, permission) => {
+  onUnauthorized: (result, req, res, next) => {
     res.status(403).json({
       error: 'Access Denied',
-      message: `You need ${permission} permission to access this resource`,
-      requiredPermission: permission
+      message: result.reason,
+      requiredPermission: result.reason
     })
   }
 })
@@ -165,7 +192,7 @@ app.use(passport.initialize())
 
 app.post('/posts',
   passport.authenticate('jwt', { session: false }),
-  rbacMiddleware.requirePermission('posts:write'),
+  rbacMiddleware.permission('posts:write'),
   (req, res) => {
     // req.user is set by passport
     res.json({ message: 'Post created' })
@@ -194,7 +221,7 @@ app.use((req, res, next) => {
 
 // Use RBAC middleware
 app.post('/posts',
-  rbacMiddleware.requirePermission('posts:write'),
+  rbacMiddleware.permission('posts:write'),
   (req, res) => {
     res.json({ message: 'Post created' })
   }
@@ -221,7 +248,7 @@ app.use((req, res, next) => {
 
 // RBAC middleware
 app.delete('/posts/:id',
-  rbacMiddleware.requirePermission('posts:delete'),
+  rbacMiddleware.permission('posts:delete'),
   (req, res) => {
     res.json({ message: 'Post deleted' })
   }
@@ -230,20 +257,14 @@ app.delete('/posts/:id',
 
 ## Programmatic Permission Checks
 
-Access RBAC in route handlers:
+Access the authorization result in route handlers via `req.authorization`:
 
 ```typescript
 app.get('/posts/:id', (req, res) => {
   const post = getPost(req.params.id)
 
-  // Check permission programmatically
-  if (req.rbac.can('posts:delete')) {
-    post.canDelete = true
-  }
-
-  if (req.rbac.can('posts:edit')) {
-    post.canEdit = true
-  }
+  // req.authorization is set by the RBAC middleware after a successful check
+  const authorized = req.authorization?.allowed
 
   res.json(post)
 })
@@ -254,23 +275,24 @@ app.get('/posts/:id', (req, res) => {
 Check permissions based on resource ownership:
 
 ```typescript
-app.delete('/posts/:id', async (req, res) => {
-  const post = await getPost(req.params.id)
+import { requirePermission } from '@fire-shield/express'
 
-  // Check if user owns the post
-  const isOwner = post.authorId === req.user.id
+app.delete('/posts/:id',
+  requirePermission('posts:delete', { rbac }),
+  async (req, res) => {
+    const post = await getPost(req.params.id)
 
-  // Check permission
-  const canDelete = req.rbac.can('posts:delete') ||
-    (isOwner && req.rbac.can('posts:delete:own'))
+    // Check if user owns the post
+    const isOwner = post.authorId === req.user.id
 
-  if (!canDelete) {
-    return res.status(403).json({ error: 'Forbidden' })
+    if (!isOwner) {
+      return res.status(403).json({ error: 'Forbidden' })
+    }
+
+    await deletePost(req.params.id)
+    res.json({ message: 'Post deleted' })
   }
-
-  await deletePost(req.params.id)
-  res.json({ message: 'Post deleted' })
-})
+)
 ```
 
 ## Route Organization
@@ -281,7 +303,7 @@ app.delete('/posts/:id', async (req, res) => {
 const adminRouter = express.Router()
 
 // All admin routes require admin role
-adminRouter.use(rbacMiddleware.requireRole('admin'))
+adminRouter.use(rbacMiddleware.role('admin'))
 
 adminRouter.get('/users', (req, res) => {
   res.json({ users: [] })
@@ -300,7 +322,7 @@ app.use('/admin', adminRouter)
 const postsRouter = express.Router()
 
 // All routes require read permission
-postsRouter.use(rbacMiddleware.requirePermission('posts:read'))
+postsRouter.use(rbacMiddleware.permission('posts:read'))
 
 postsRouter.get('/', (req, res) => {
   res.json({ posts: [] })
@@ -308,7 +330,7 @@ postsRouter.get('/', (req, res) => {
 
 // Additional permission for write
 postsRouter.post('/',
-  rbacMiddleware.requirePermission('posts:write'),
+  rbacMiddleware.permission('posts:write'),
   (req, res) => {
     res.json({ message: 'Post created' })
   }
@@ -316,7 +338,7 @@ postsRouter.post('/',
 
 // Additional permission for delete
 postsRouter.delete('/:id',
-  rbacMiddleware.requirePermission('posts:delete'),
+  rbacMiddleware.permission('posts:delete'),
   (req, res) => {
     res.json({ message: 'Post deleted' })
   }
@@ -331,25 +353,16 @@ Full TypeScript support with type definitions:
 
 ```typescript
 import { Request, Response, NextFunction } from 'express'
-import { RBACUser } from '@fire-shield/core'
+import { RBACUser, AuthorizationResult } from '@fire-shield/core'
 
-// Extend Express Request type
-declare global {
-  namespace Express {
-    interface Request {
-      user?: RBACUser
-      rbac?: {
-        can: (permission: string) => boolean
-        hasRole: (role: string) => boolean
-      }
-    }
-  }
-}
+// Express Request is already extended by @fire-shield/express:
+// req.user?: RBACUser
+// req.authorization?: AuthorizationResult
 
 // Type-safe route handler
 app.get('/posts', (req: Request, res: Response) => {
-  if (req.rbac?.can('posts:write')) {
-    // Type-safe access
+  if (req.authorization?.allowed) {
+    // Access granted
   }
 })
 ```
@@ -361,12 +374,12 @@ app.get('/posts', (req: Request, res: Response) => {
 ```typescript
 // ✅ Good: Protected routes
 app.post('/posts',
-  rbacMiddleware.requirePermission('posts:write'),
+  rbacMiddleware.permission('posts:write'),
   createPost
 )
 
 app.delete('/posts/:id',
-  rbacMiddleware.requirePermission('posts:delete'),
+  rbacMiddleware.permission('posts:delete'),
   deletePost
 )
 
@@ -379,17 +392,17 @@ app.delete('/posts/:id', deletePost)
 ```typescript
 // ✅ Good: Protect entire router
 const adminRouter = express.Router()
-adminRouter.use(rbacMiddleware.requireRole('admin'))
+adminRouter.use(rbacMiddleware.role('admin'))
 adminRouter.get('/users', getUsers)
 adminRouter.post('/users', createUser)
 
 // ❌ Avoid: Repeat on every route
 app.get('/admin/users',
-  rbacMiddleware.requireRole('admin'),
+  rbacMiddleware.role('admin'),
   getUsers
 )
 app.post('/admin/users',
-  rbacMiddleware.requireRole('admin'),
+  rbacMiddleware.role('admin'),
   createUser
 )
 ```
@@ -398,12 +411,12 @@ app.post('/admin/users',
 
 ```typescript
 // ✅ Good: Custom error handling
-const rbacMiddleware = createExpressRBAC(rbac, {
+const rbacMiddleware = new ExpressRBACAdapter(rbac, {
   getUser: (req) => req.user,
-  onUnauthorized: (req, res, permission) => {
-    logger.warn(`Access denied to ${req.path}`, {
+  onUnauthorized: (result, req, res, next) => {
+    console.warn(`Access denied to ${req.path}`, {
       user: req.user?.id,
-      permission
+      reason: result.reason
     })
     res.status(403).json({
       error: 'Forbidden',
@@ -423,7 +436,7 @@ const rbacMiddleware = createExpressRBAC(rbac, {
  * @returns {Post} Created post
  */
 app.post('/posts',
-  rbacMiddleware.requirePermission('posts:write'),
+  rbacMiddleware.permission('posts:write'),
   createPost
 )
 ```
@@ -433,7 +446,7 @@ app.post('/posts',
 ```typescript
 import express from 'express'
 import { RBAC } from '@fire-shield/core'
-import { createExpressRBAC } from '@fire-shield/express'
+import { ExpressRBACAdapter } from '@fire-shield/express'
 
 const app = express()
 const rbac = new RBAC()
@@ -443,19 +456,18 @@ rbac.createRole('admin', ['*'])
 rbac.createRole('editor', ['posts:*', 'comments:*'])
 rbac.createRole('viewer', ['posts:read', 'comments:read'])
 
-// RBAC middleware
-const rbacMiddleware = createExpressRBAC(rbac, {
+// RBAC adapter
+const rbacMiddleware = new ExpressRBACAdapter(rbac, {
   getUser: (req) => req.user,
-  onUnauthorized: (req, res, permission) => {
+  onUnauthorized: (result, req, res, next) => {
     res.status(403).json({
       error: 'Forbidden',
-      message: `Permission ${permission} required`
+      message: result.reason || 'Insufficient permissions'
     })
   }
 })
 
 app.use(express.json())
-app.use(rbacMiddleware.attachRBAC())
 
 // Public routes
 app.get('/health', (req, res) => {
@@ -464,21 +476,21 @@ app.get('/health', (req, res) => {
 
 // Protected routes
 app.get('/posts',
-  rbacMiddleware.requirePermission('posts:read'),
+  rbacMiddleware.permission('posts:read'),
   (req, res) => {
     res.json({ posts: [] })
   }
 )
 
 app.post('/posts',
-  rbacMiddleware.requirePermission('posts:write'),
+  rbacMiddleware.permission('posts:write'),
   (req, res) => {
     res.json({ message: 'Post created' })
   }
 )
 
 app.delete('/posts/:id',
-  rbacMiddleware.requirePermission('posts:delete'),
+  rbacMiddleware.permission('posts:delete'),
   (req, res) => {
     res.json({ message: 'Post deleted' })
   }
@@ -486,7 +498,7 @@ app.delete('/posts/:id',
 
 // Admin routes
 const adminRouter = express.Router()
-adminRouter.use(rbacMiddleware.requireRole('admin'))
+adminRouter.use(rbacMiddleware.role('admin'))
 
 adminRouter.get('/users', (req, res) => {
   res.json({ users: [] })

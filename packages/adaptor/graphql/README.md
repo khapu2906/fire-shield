@@ -5,12 +5,12 @@ GraphQL adapter for Fire Shield RBAC with schema directives and field middleware
 ## Installation
 
 ```bash
-npm install @fire-shield/graphql @fire-shield/core graphql
+npm install @fire-shield/graphql@3.1.1 @fire-shield/core@3.1.1 graphql
 ```
 
 ## Features
 
-- 🎯 **Schema Directives** - `@hasPermission`, `@hasRole`, `@hasAnyPermission`, `@hasAllPermissions`
+- 🎯 **Schema Directives** - `@hasPermission`, `@hasRole`, `@hasAnyPermission`, `@hasAllPermissions`, `@notDenied`, `@isDenied`
 - 🔒 **Field-level Protection** - Protect individual GraphQL fields
 - ⚡ **Zero Runtime Overhead** - Directives are compiled at schema build time
 - 🎨 **Type-safe** - Full TypeScript support
@@ -137,6 +137,26 @@ Requires all of the specified permissions:
 type Mutation {
   deletePost(id: ID!): Boolean!
     @hasAllPermissions(permissions: ["post:delete", "post:admin"])
+}
+```
+
+### @notDenied
+
+Blocks access if the given permission is explicitly denied for the user:
+
+```graphql
+type Query {
+  sensitiveData: JSON! @notDenied(permission: "data:sensitive")
+}
+```
+
+### @isDenied
+
+Only executes the field resolver if the given permission IS explicitly denied for the user. Useful for returning restricted fallback data:
+
+```graphql
+type Query {
+  restrictedMessage: String @isDenied(permission: "data:sensitive")
 }
 ```
 

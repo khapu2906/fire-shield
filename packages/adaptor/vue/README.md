@@ -28,7 +28,7 @@ pnpm add vue-router
 import { createApp } from 'vue';
 import { createRouter } from 'vue-router';
 import { RBAC } from '@fire-shield/core';
-import { createFireShield } from '@fire-shield/vue';
+import { createVueRouterRBAC } from '@fire-shield/vue';
 
 const rbac = new RBAC();
 rbac.createRole('admin', ['user:*', 'post:*']);
@@ -38,11 +38,11 @@ const app = createApp(App);
 const router = createRouter({ /* ... */ });
 
 // Install Fire Shield plugin
-app.use(createFireShield({
+const { install } = createVueRouterRBAC(router, {
   rbac,
-  router,
   getUser: () => getCurrentUser() // Your user getter
-}));
+});
+app.use(install);
 
 app.use(router);
 app.mount('#app');

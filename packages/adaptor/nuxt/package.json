@@ -1,41 +1,50 @@
 {
-  "name": "@fire-shield/nuxt",
-  "version": "3.1.0",
-  "description": "Nuxt.js adapter for RBAC authorization with composables",
-  "main": "dist/index.js",
-  "module": "dist/index.mjs",
-  "types": "dist/index.d.ts",
-  "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
-    "test": "vitest run",
-    "test:watch": "vitest"
-  },
-  "keywords": ["rbac", "nuxt", "authorization", "composables", "guards"],
-  "author": "Fire Shield Team",
-  "license": "DIB",
-  "dependencies": {
-    "@fire-shield/core": "^3.1.0"
-  },
-  "peerDependencies": {
-    "nuxt": "^3.0.0"
-  },
-  "devDependencies": {
-    "@nuxt/kit": "^3.0.0",
-    "@nuxt/schema": "^3.0.0",
-    "h3": "^1.0.0",
-    "nuxt": "^3.0.0",
-    "tsup": "^8.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^1.0.0"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/khapu2906/fire-shield.git",
-    "directory": "packages/adaptor/nuxt"
-  },
-  "homepage": "https://github.com/khapu2906/fire-shield#readme",
-  "bugs": {
-    "url": "https://github.com/khapu2906/fire-shield/issues"
-  }
+	"name": "@fire-shield/nuxt",
+	"version": "3.1.1",
+	"description": "Nuxt.js adapter for RBAC authorization with composables",
+	"main": "dist/index.js",
+	"module": "dist/index.mjs",
+	"types": "dist/index.d.ts",
+	"scripts": {
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"test": "vitest run",
+		"test:watch": "vitest"
+	},
+	"keywords": [
+		"rbac",
+		"nuxt",
+		"authorization",
+		"composables",
+		"guards"
+	],
+	"author": "Fire Shield Team",
+	"license": "DIB",
+	"dependencies": {
+		"@fire-shield/core": "^3.1.1"
+	},
+	"peerDependencies": {
+		"nuxt": "^3.0.0"
+	},
+	"devDependencies": {
+		"@nuxt/kit": "^3.0.0",
+		"@nuxt/schema": "^3.0.0",
+		"h3": "^1.0.0",
+		"nuxt": "^3.0.0",
+		"tsup": "^8.0.0",
+		"typescript": "^5.0.0",
+		"vitest": "^1.0.0"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/khapu2906/fire-shield.git",
+		"directory": "packages/adaptor/nuxt"
+	},
+	"homepage": "https://github.com/khapu2906/fire-shield#readme",
+	"bugs": {
+		"url": "https://github.com/khapu2906/fire-shield/issues"
+	},
+	"overrides": {
+		"graphql": "^16.8.1"
+	}
 }

@@ -40,18 +40,22 @@ function App() {
 
 ## Hooks
 
-### useRBAC
+### Hooks
 
-Access RBAC functionality in your components:
+Access RBAC functionality in your components using the dedicated hooks:
 
 ```tsx
-import { useRBAC } from '@fire-shield/react'
+import { useRBAC, usePermission, useRole, useUser } from '@fire-shield/react'
 
 function PostEditor() {
-  const { can, cannot, hasRole, user } = useRBAC()
+  const rbac = useRBAC()           // Returns RBAC instance directly
+  const user = useUser()           // Returns RBACUser | null
+  const canWrite = usePermission('posts:write')
+  const canDelete = usePermission('posts:delete')
+  const isAdmin = useRole('admin')
 
   const handleDelete = () => {
-    if (!can('posts:delete')) {
+    if (!canDelete) {
       alert('No permission to delete')
       return
     }
@@ -63,19 +67,15 @@ function PostEditor() {
       <h2>Post Editor</h2>
       <p>Current user: {user?.id}</p>
 
-      {can('posts:write') && (
+      {canWrite && (
         <button onClick={createPost}>Create Post</button>
       )}
 
-      {can('posts:delete') && (
+      {canDelete && (
         <button onClick={handleDelete}>Delete Post</button>
       )}
 
-      {cannot('posts:publish') && (
-        <p>Contact admin to publish posts</p>
-      )}
-
-      {hasRole('admin') && (
+      {isAdmin && (
         <button onClick={openAdminPanel}>Admin Panel</button>
       )}
     </div>
@@ -86,25 +86,26 @@ function PostEditor() {
 ### Hook API
 
 ```typescript
-interface UseRBACReturn {
-  // Check if user has permission
-  can: (permission: string) => boolean
+// Returns RBAC instance from context
+useRBAC(): RBAC
 
-  // Check if user doesn't have permission
-  cannot: (permission: string) => boolean
+// Check if current user has permission - returns boolean
+usePermission(permission: string): boolean
 
-  // Check if user has role
-  hasRole: (role: string) => boolean
+// Check if current user has role - returns boolean
+useRole(role: string): boolean
 
-  // Current user
-  user: RBACUser | null
+// Get current user from context
+useUser(): RBACUser | null
 
-  // Update current user
-  setUser: (user: RBACUser | null) => void
+// Get full authorization result
+useAuthorize(permission: string): AuthorizationResult
 
-  // RBAC instance
-  rbac: RBAC
-}
+// Check if user has ALL specified permissions
+useAllPermissions(...permissions: string[]): boolean
+
+// Check if user has ANY of the specified permissions
+useAnyPermission(...permissions: string[]): boolean
 ```
 
 ## Components
@@ -200,12 +201,12 @@ function ModeratorTools() {
 
 ```tsx
 import { Navigate } from 'react-router-dom'
-import { useRBAC } from '@fire-shield/react'
+import { usePermission } from '@fire-shield/react'
 
 function ProtectedRoute({ permission, children }) {
-  const { can } = useRBAC()
+  const hasPermission = usePermission(permission)
 
-  if (!can(permission)) {
+  if (!hasPermission) {
     return <Navigate to="/unauthorized" replace />
   }
 
@@ -227,59 +228,51 @@ function ProtectedRoute({ permission, children }) {
 
 ### Route Guards
 
-```tsx
-import { createBrowserRouter } from 'react-router-dom'
-import { useRBAC } from '@fire-shield/react'
+Note: React hooks cannot be called inside route loaders. Use the built-in `ProtectedRoute` component from `@fire-shield/react` for route-level protection:
 
-const router = createBrowserRouter([
-  {
-    path: '/admin',
-    element: <AdminLayout />,
-    loader: () => {
-      const { can } = useRBAC()
-      if (!can('admin:access')) {
-        throw new Response('Unauthorized', { status: 403 })
-      }
-      return null
-    },
-    children: [
-      { path: 'users', element: <UsersPage /> },
-      { path: 'settings', element: <SettingsPage /> }
-    ]
+```tsx
+import { ProtectedRoute } from '@fire-shield/react'
+
+// Usage with react-router-dom
+<Route
+  path="/admin"
+  element={
+    <ProtectedRoute permission="admin:access" redirectTo="/unauthorized">
+      <AdminLayout />
+    </ProtectedRoute>
   }
-])
+/>
 ```
 
 ## Updating User
 
-Update user permissions dynamically:
+Update user permissions dynamically by passing a new `user` prop to `RBACProvider`:
 
 ```tsx
-import { useRBAC } from '@fire-shield/react'
+import { useState } from 'react'
+import { RBACProvider } from '@fire-shield/react'
+import { useUser } from '@fire-shield/react'
 
-function UserSwitcher() {
-  const { user, setUser } = useRBAC()
+// In a parent component, manage user state and pass it to RBACProvider
+function App() {
+  const [user, setUser] = useState({ id: '1', roles: ['editor'] })
 
   const switchToAdmin = () => {
-    setUser({
-      id: 'admin-1',
-      roles: ['admin']
-    })
+    setUser({ id: 'admin-1', roles: ['admin'] })
   }
 
   const switchToViewer = () => {
-    setUser({
-      id: 'viewer-1',
-      roles: ['viewer']
-    })
+    setUser({ id: 'viewer-1', roles: ['viewer'] })
   }
 
   return (
-    <div>
-      <p>Current user: {user?.id}</p>
-      <button onClick={switchToAdmin}>Switch to Admin</button>
-      <button onClick={switchToViewer}>Switch to Viewer</button>
-    </div>
+    <RBACProvider rbac={rbac} user={user}>
+      <div>
+        <p>Current user: {user?.id}</p>
+        <button onClick={switchToAdmin}>Switch to Admin</button>
+        <button onClick={switchToViewer}>Switch to Viewer</button>
+      </div>
+    </RBACProvider>
   )
 }
 ```
@@ -289,7 +282,7 @@ function UserSwitcher() {
 Full TypeScript support with type inference:
 
 ```typescript
-import { useRBAC } from '@fire-shield/react'
+import { usePermission, useRole, useUser } from '@fire-shield/react'
 import type { RBACUser } from '@fire-shield/core'
 
 // Type-safe user
@@ -298,11 +291,9 @@ const user: RBACUser = {
   roles: ['editor']
 }
 
-// Type-safe hook
-const { can, hasRole } = useRBAC()
-
-can('posts:write')   // Type-checked
-hasRole('editor')    // Type-checked
+// Type-safe hooks
+const canWrite = usePermission('posts:write')   // boolean
+const isEditor = useRole('editor')              // boolean
 ```
 
 ## Best Practices
@@ -316,47 +307,38 @@ hasRole('editor')    // Type-checked
 </Can>
 
 // ❌ Avoid: Less readable
-{can('posts:delete') && <button>Delete</button>}
+{canDelete && <button>Delete</button>}
 ```
 
 ### 2. Use Hooks for Logic
 
 ```tsx
 // ✅ Good: Clear permission check
-const { can } = useRBAC()
+import { usePermission } from '@fire-shield/react'
+
+const canDelete = usePermission('posts:delete')
 
 const handleDelete = () => {
-  if (!can('posts:delete')) {
+  if (!canDelete) {
     showError('No permission')
     return
   }
   deletePost()
 }
-
-// ❌ Avoid: Permission check in JSX
-<button onClick={() => {
-  if (!can('posts:delete')) return
-  deletePost()
-}}>
 ```
 
 ### 3. Memoize Permission Checks
 
 ```tsx
-import { useMemo } from 'react'
-import { useRBAC } from '@fire-shield/react'
+import { usePermission } from '@fire-shield/react'
 
 function ExpensiveComponent() {
-  const { can } = useRBAC()
-
-  const permissions = useMemo(() => ({
-    canWrite: can('posts:write'),
-    canDelete: can('posts:delete'),
-    canPublish: can('posts:publish')
-  }), [can])
+  const canWrite = usePermission('posts:write')
+  const canDelete = usePermission('posts:delete')
+  const canPublish = usePermission('posts:publish')
 
   return (
-    // Use permissions object
+    // Use permission values
   )
 }
 ```
@@ -364,8 +346,11 @@ function ExpensiveComponent() {
 ### 4. Handle Loading States
 
 ```tsx
+import { useUser, usePermission } from '@fire-shield/react'
+
 function UserProfile() {
-  const { user, can } = useRBAC()
+  const user = useUser()
+  const canEdit = usePermission('profile:edit')
 
   if (!user) {
     return <div>Loading...</div>
@@ -374,7 +359,7 @@ function UserProfile() {
   return (
     <div>
       <h1>{user.id}</h1>
-      {can('profile:edit') && <EditButton />}
+      {canEdit && <EditButton />}
     </div>
   )
 }

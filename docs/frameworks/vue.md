@@ -110,18 +110,21 @@ Show elements only if user has specific role:
 
 ## Composables
 
-### useRBAC
+### Composables
 
-Access RBAC functionality in your components:
+Access RBAC functionality in your components using the dedicated composables:
 
 ```vue
 <script setup lang="ts">
-import { useRBAC } from '@fire-shield/vue'
+import { useCan, useRole, useUser, useRBAC } from '@fire-shield/vue'
 
-const { can, cannot, hasRole, user } = useRBAC()
+const canDelete = useCan('posts:delete')
+const isAdmin = useRole('admin')
+const user = useUser()
+const rbac = useRBAC() // Returns RBAC instance directly
 
 const handleAction = () => {
-  if (can('posts:delete')) {
+  if (canDelete.value) {
     // Perform delete action
   } else {
     // Show error message
@@ -134,17 +137,13 @@ const handleAction = () => {
     <p>Current user: {{ user?.id }}</p>
 
     <!-- Conditional rendering -->
-    <button v-if="can('posts:write')" @click="createPost">
+    <button v-if="useCan('posts:write').value" @click="createPost">
       Create Post
     </button>
 
-    <button v-if="hasRole('admin')" @click="openAdminPanel">
+    <button v-if="isAdmin.value" @click="openAdminPanel">
       Admin Panel
     </button>
-
-    <div v-if="cannot('premium:access')">
-      <p>Upgrade for premium features</p>
-    </div>
   </div>
 </template>
 ```
@@ -152,25 +151,26 @@ const handleAction = () => {
 ### API
 
 ```typescript
-interface UseRBACReturn {
-  // Check if user has permission
-  can: (permission: string) => boolean
+// Returns a ComputedRef<boolean> - reactive permission check
+useCan(permission: string): ComputedRef<boolean>
 
-  // Check if user doesn't have permission
-  cannot: (permission: string) => boolean
+// Returns a ComputedRef<boolean> - reactive role check
+useRole(role: string): ComputedRef<boolean>
 
-  // Check if user has role
-  hasRole: (role: string) => boolean
+// Returns Ref<RBACUser | null> - current user
+useUser(): Ref<RBACUser | null>
 
-  // Current user (reactive)
-  user: Ref<RBACUser | null>
+// Returns the RBAC instance directly
+useRBAC(): RBAC
 
-  // Update current user
-  updateUser: (user: RBACUser | null) => void
+// Returns ComputedRef<AuthorizationResult>
+useAuthorize(permission: string): ComputedRef<AuthorizationResult>
 
-  // RBAC instance
-  rbac: RBAC
-}
+// Returns ComputedRef<boolean> - checks all permissions
+useAllPermissions(...permissions: string[]): ComputedRef<boolean>
+
+// Returns ComputedRef<boolean> - checks any permission
+useAnyPermission(...permissions: string[]): ComputedRef<boolean>
 ```
 
 ## Components
@@ -328,15 +328,13 @@ User permissions update automatically when user changes:
 
 ```vue
 <script setup>
-import { ref } from 'vue'
-import { useRBAC } from '@fire-shield/vue'
+import { useUser, useCan } from '@fire-shield/vue'
 
-const { user, updateUser, can } = useRBAC()
+const user = useUser()
+const canWrite = useCan('posts:write')
 
-const switchUser = (newUser) => {
-  // Update user - all directives and components react automatically
-  updateUser(newUser)
-}
+// To update user, update the ref provided via createVueRouterRBAC's getUser
+// The plugin re-reads the user reactively on each permission check
 </script>
 
 <template>
@@ -345,10 +343,6 @@ const switchUser = (newUser) => {
 
     <!-- This updates automatically when user changes -->
     <button v-can="'posts:write'">Create Post</button>
-
-    <button @click="switchUser({ id: '2', roles: ['admin'] })">
-      Switch to Admin
-    </button>
   </div>
 </template>
 ```
@@ -358,7 +352,7 @@ const switchUser = (newUser) => {
 Full TypeScript support with type inference:
 
 ```typescript
-import { useRBAC } from '@fire-shield/vue'
+import { useCan, useRole } from '@fire-shield/vue'
 import type { RBACUser } from '@fire-shield/core'
 
 // Type-safe user
@@ -367,11 +361,12 @@ const user: RBACUser = {
   roles: ['editor']
 }
 
-// Type-safe composable
-const { can, hasRole } = useRBAC()
+// Type-safe composables
+const canWrite = useCan('posts:write')   // ComputedRef<boolean>
+const isEditor = useRole('editor')       // ComputedRef<boolean>
 
-can('posts:write')   // Type-checked permission string
-hasRole('editor')    // Type-checked role string
+canWrite.value   // true/false
+isEditor.value   // true/false
 ```
 
 ## Best Practices
@@ -390,10 +385,12 @@ hasRole('editor')    // Type-checked role string
 
 ```vue
 <script setup>
-const { can } = useRBAC()
+import { useCan } from '@fire-shield/vue'
+
+const canDelete = useCan('posts:delete')
 
 const handleDelete = () => {
-  if (!can('posts:delete')) {
+  if (!canDelete.value) {
     showError('No permission')
     return
   }

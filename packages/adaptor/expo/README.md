@@ -181,10 +181,10 @@ Since `@fire-shield/expo` re-exports everything from `@fire-shield/react-native`
 - `useRBAC()` - Access RBAC instance and current user
 - `usePermission(permission)` - Check single permission
 - `useRole(role)` - Check if user has role
-- `useAnyPermissions([...])` - Check any of multiple permissions
+- `useAnyPermission([...])` - Check any of multiple permissions
 - `useAllPermissions([...])` - Check all of multiple permissions
-- `useAnyRoles([...])` - Check any of multiple roles
-- `useAllRoles([...])` - Check all of multiple roles
+- `useAnyRole([...])` - Check any of multiple roles
+- `useIsAuthenticated()` - Check if user is authenticated
 
 ### Components
 

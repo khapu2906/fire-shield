@@ -5,7 +5,7 @@ Express.js middleware for Fire Shield RBAC authorization.
 ## Installation
 
 ```bash
-npm install @fire-shield/express @fire-shield/core
+npm install @fire-shield/express@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Quick Start

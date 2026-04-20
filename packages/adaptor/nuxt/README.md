@@ -21,7 +21,7 @@ export default defineNuxtConfig({
     roles: {
       admin: ['user:*', 'post:*'],
       editor: ['post:read', 'post:write'],
-      user: ['post:read']to
+      user: ['post:read']
     }
   }
 });
