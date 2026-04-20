@@ -5,7 +5,7 @@ Fire Shield provides a Nuxt module for seamless RBAC integration with composable
 ## Installation
 
 ```bash
-npm install @fire-shield/nuxt @fire-shield/core
+npm install @fire-shield/nuxt@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Setup

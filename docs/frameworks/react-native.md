@@ -14,7 +14,7 @@ Fire Shield provides React Native hooks and components for mobile RBAC authoriza
 ## Installation
 
 ```bash
-npm install @fire-shield/react-native @fire-shield/core react react-native
+npm install @fire-shield/react-native@3.1.1 @fire-shield/core@3.1.1 react react-native
 ```
 
 ## Quick Start

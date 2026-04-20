@@ -133,6 +133,55 @@ app.delete('/users/:id',
 )
 ```
 
+### denyPermission
+
+Middleware that explicitly denies a permission for the request user (stores the denial in RBAC):
+
+```typescript
+import { denyPermission } from '@fire-shield/express'
+
+// Deny a permission for the user making this request
+app.post('/restrict',
+  denyPermission('posts:delete', { rbac }),
+  (req, res) => {
+    res.json({ message: 'posts:delete has been denied for your account' })
+  }
+)
+```
+
+### allowPermission
+
+Middleware that removes an explicit denial for a permission:
+
+```typescript
+import { allowPermission } from '@fire-shield/express'
+
+// Remove a previously denied permission
+app.post('/restore',
+  allowPermission('posts:delete', { rbac }),
+  (req, res) => {
+    res.json({ message: 'posts:delete has been restored' })
+  }
+)
+```
+
+### requireNotDenied
+
+Middleware that blocks the request if the permission is explicitly denied for the user:
+
+```typescript
+import { requireNotDenied } from '@fire-shield/express'
+
+// Block if permission is in the deny list (even if role grants it)
+app.delete('/posts/:id',
+  requireNotDenied('posts:delete', { rbac }),
+  rbacMiddleware.permission('posts:delete'),
+  (req, res) => {
+    res.json({ message: 'Post deleted' })
+  }
+)
+```
+
 ## Custom Error Handling
 
 ### Default Behavior

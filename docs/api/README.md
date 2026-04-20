@@ -67,7 +67,7 @@ The [Types](./types.md) documentation covers:
 ## Examples
 
 Working code examples are available in:
-- [`packages/core/examples/`](../../packages/core/examples/) - Core package examples
+- [packages/core/examples/](https://github.com/khapu2906/fire-shield/tree/main/packages/core) - Core package examples
 
 ## Version History
 

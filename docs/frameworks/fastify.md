@@ -122,6 +122,67 @@ fastify.delete('/users/:id', {
 })
 ```
 
+### adapter.denyPermission / adapter.allowPermission
+
+Hooks that explicitly deny or restore a permission for the request user:
+
+```typescript
+// Deny a permission for the user making this request
+fastify.post('/restrict', {
+  preHandler: rbacHooks.denyPermission('posts:delete')
+}, async (request, reply) => {
+  return { message: 'posts:delete has been denied' }
+})
+
+// Remove a previously denied permission
+fastify.post('/restore', {
+  preHandler: rbacHooks.allowPermission('posts:delete')
+}, async (request, reply) => {
+  return { message: 'posts:delete has been restored' }
+})
+```
+
+### adapter.notDenied
+
+Hook that blocks the request if the permission is explicitly denied (even if the role grants it):
+
+```typescript
+fastify.delete('/posts/:id', {
+  preHandler: [
+    rbacHooks.notDenied('posts:delete'),
+    rbacHooks.permission('posts:delete')
+  ]
+}, async (request, reply) => {
+  return { message: 'Post deleted' }
+})
+```
+
+### Standalone denyPermission / allowPermission / requireNotDenied
+
+Use without an adapter when you need one-off hooks:
+
+```typescript
+import { denyPermission, allowPermission, requireNotDenied } from '@fire-shield/fastify'
+
+fastify.post('/restrict', {
+  preHandler: denyPermission('posts:delete', { rbac })
+}, async (request, reply) => {
+  return { message: 'Permission denied' }
+})
+```
+
+### adapter.getDeniedPermissions / adapter.isDenied
+
+Programmatic checks inside route handlers:
+
+```typescript
+fastify.get('/my-permissions', async (request, reply) => {
+  const denied = rbacHooks.getDeniedPermissions(request)
+  const cannotDelete = rbacHooks.isDenied(request, 'posts:delete')
+  return { denied, cannotDelete }
+})
+```
+
 ## Custom Error Handling
 
 ### Default Behavior

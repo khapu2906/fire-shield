@@ -14,7 +14,7 @@ Fire Shield provides enhanced Expo support with optimized features for managed w
 ## Installation
 
 ```bash
-npx expo install @fire-shield/expo @fire-shield/core
+npx expo install @fire-shield/expo@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Quick Start
@@ -303,7 +303,7 @@ Fire Shield works with Expo Go out of the box:
 
 ## Performance Tips
 
-- Use v2.2.0 caching for faster permission checks
+- Enable caching for faster permission checks
 - Enable lazy role loading for large role sets
 - Minimize re-renders with `useMemo` and `useCallback`
 

@@ -14,7 +14,7 @@ Fire Shield provides type-safe tRPC middleware for end-to-end type-safe RBAC aut
 ## Installation
 
 ```bash
-npm install @fire-shield/trpc @fire-shield/core @trpc/server
+npm install @fire-shield/trpc@3.1.1 @fire-shield/core@3.1.1 @trpc/server
 ```
 
 ## Quick Start
@@ -423,7 +423,7 @@ export const adminRouter = router({
 
 1. **Use middleware for common checks** - DRY authorization logic
 2. **Leverage TypeScript** - Get type-safe permission strings
-3. **Cache permission results** - Enable v2.2.0 caching for performance
+3. **Cache permission results** - Enable caching for performance
 4. **Validate inputs with Zod** - Combine auth with validation
 5. **Use nested routers** - Organize by permission requirements
 6. **Provide clear errors** - Help clients understand access issues

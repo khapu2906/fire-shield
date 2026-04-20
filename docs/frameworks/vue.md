@@ -5,7 +5,7 @@ Fire Shield provides first-class support for Vue.js 3 with composables, directiv
 ## Installation
 
 ```bash
-npm install @fire-shield/vue @fire-shield/core
+npm install @fire-shield/vue@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Setup
@@ -171,6 +171,18 @@ useAllPermissions(...permissions: string[]): ComputedRef<boolean>
 
 // Returns ComputedRef<boolean> - checks any permission
 useAnyPermission(...permissions: string[]): ComputedRef<boolean>
+
+// Returns a function to explicitly deny a permission for the current user
+useDenyPermission(): (permission: string) => void
+
+// Returns a function to remove a previously denied permission
+useAllowPermission(): (permission: string) => void
+
+// Returns ComputedRef<string[]> - denied permissions for the current user
+useDeniedPermissions(): ComputedRef<string[]>
+
+// Returns ComputedRef<boolean> - whether a specific permission is explicitly denied
+useIsDenied(permission: string): ComputedRef<boolean>
 ```
 
 ## Components
@@ -302,23 +314,21 @@ const { install } = createVueRouterRBAC(router, {
 
 ### Manual Guard Usage
 
-For more control, use guards manually:
+For custom logic alongside RBAC guards, pass a custom `onUnauthorized` callback:
 
 ```typescript
-import { createNavigationGuard } from '@fire-shield/vue'
-
-const guard = createNavigationGuard(rbac, {
-  getUser: () => currentUser.value
-})
-
-router.beforeEach((to, from, next) => {
-  // Your custom logic
-  if (to.path === '/special') {
-    // Special handling
+const { install } = createVueRouterRBAC(router, {
+  rbac,
+  getUser: () => currentUser.value,
+  enableGuards: true,
+  onUnauthorized: (to, result) => {
+    if (to.path === '/special') {
+      // Special handling for specific routes
+      router.push('/special-unauthorized')
+      return
+    }
+    router.push('/unauthorized')
   }
-
-  // Apply RBAC guard
-  return guard(to, from, next)
 })
 ```
 

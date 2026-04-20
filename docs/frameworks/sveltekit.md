@@ -14,7 +14,7 @@ Fire Shield provides SvelteKit hooks and server-side middleware for full-stack R
 ## Installation
 
 ```bash
-npm install @fire-shield/sveltekit @fire-shield/core
+npm install @fire-shield/sveltekit@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Quick Start
@@ -386,7 +386,7 @@ export const handle = createRBACHandle(rbac, {
 1. **Use server-side protection** - Always protect sensitive operations on the server
 2. **Share RBAC in layouts** - Make user and rbac available to all pages via layout load
 3. **Type-safe with App.Locals** - Augment App.Locals for TypeScript support
-4. **Cache permission checks** - Enable v2.2.0 caching for better performance
+4. **Cache permission checks** - Enable caching for better performance
 5. **Handle unauthorized gracefully** - Provide good error messages and redirects
 
 ## Advanced Example

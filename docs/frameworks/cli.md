@@ -17,20 +17,20 @@ Fire Shield provides a command-line tool for RBAC configuration validation and p
 ### Global Installation (Recommended)
 
 ```bash
-npm install -g @fire-shield/cli
+npm install -g @fire-shield/cli@3.1.1
 ```
 
 After global installation, the `fire-shield` command is available everywhere:
 
 ```bash
-fire-shield --version  # 2.2.0
+fire-shield --version  # 3.1.1
 fire-shield info       # Show CLI information
 ```
 
 ### Local Installation
 
 ```bash
-npm install --save-dev @fire-shield/cli
+npm install --save-dev @fire-shield/cli@3.1.1
 ```
 
 Use via npm scripts or npx:
@@ -237,7 +237,7 @@ fire-shield info
 **Output:**
 ```
 🔥 Fire Shield RBAC CLI
-Version: 2.2.0
+Version: 3.1.1
 Author: khapu2906
 License: DIB
 Repository: https://github.com/kentphung92/fire-shield

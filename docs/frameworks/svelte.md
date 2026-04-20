@@ -13,7 +13,7 @@ Fire Shield provides Svelte integration with reactive stores, actions, and full 
 ## Installation
 
 ```bash
-npm install @fire-shield/svelte @fire-shield/core
+npm install @fire-shield/svelte@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Setup

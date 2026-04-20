@@ -27,7 +27,7 @@ Fire Shield provides a Model Context Protocol (MCP) adapter that exposes RBAC fu
 ## Installation
 
 ```bash
-npm install @fire-shield/mcp @fire-shield/core @modelcontextprotocol/sdk
+npm install @fire-shield/mcp@3.1.1 @fire-shield/core@3.1.1 @modelcontextprotocol/sdk
 ```
 
 ## Quick Start
@@ -48,7 +48,7 @@ rbac.createRole('viewer', ['post:read']);
 const mcpServer = await createMCPServer({
   rbac,
   serverName: 'fire-shield-rbac',
-  serverVersion: '2.2.0',
+  serverVersion: '3.1.1',
   debug: true
 });
 
@@ -325,7 +325,7 @@ Configuration options for the MCP server.
 interface FireShieldMCPOptions {
   rbac: RBAC;              // RBAC instance
   serverName?: string;     // Server name (default: 'fire-shield-rbac')
-  serverVersion?: string;  // Server version (default: '2.2.0')
+  serverVersion?: string;  // Server version (default: '3.1.1')
   debug?: boolean;         // Enable debug logging (default: false)
 }
 ```

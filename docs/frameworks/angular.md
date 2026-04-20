@@ -14,7 +14,7 @@ Fire Shield provides Angular integration with services, directives, and route gu
 ## Installation
 
 ```bash
-npm install @fire-shield/angular @fire-shield/core
+npm install @fire-shield/angular@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Setup

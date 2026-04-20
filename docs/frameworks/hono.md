@@ -13,7 +13,7 @@ Fire Shield provides Hono middleware for RBAC authorization, compatible with edg
 ## Installation
 
 ```bash
-npm install @fire-shield/hono @fire-shield/core hono
+npm install @fire-shield/hono@3.1.1 @fire-shield/core@3.1.1 hono
 ```
 
 ## Quick Start

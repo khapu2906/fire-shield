@@ -5,7 +5,7 @@ Fire Shield provides hooks and components for React applications.
 ## Installation
 
 ```bash
-npm install @fire-shield/react @fire-shield/core
+npm install @fire-shield/react@3.1.1 @fire-shield/core@3.1.1
 ```
 
 ## Setup
@@ -106,6 +106,18 @@ useAllPermissions(...permissions: string[]): boolean
 
 // Check if user has ANY of the specified permissions
 useAnyPermission(...permissions: string[]): boolean
+
+// Returns a function to explicitly deny a permission for the current user
+useDenyPermission(): (permission: string) => void
+
+// Returns a function to remove a previously denied permission
+useAllowPermission(): (permission: string) => void
+
+// Returns array of explicitly denied permissions for the current user
+useDeniedPermissions(): string[]
+
+// Check if a specific permission is explicitly denied for the current user
+useIsDenied(permission: string): boolean
 ```
 
 ## Components
@@ -173,24 +185,46 @@ function AdminPanel() {
 }
 ```
 
-### RequireRole Component
+### Denied Component
 
-Require specific role:
+Render if the user has the permission explicitly denied:
 
 ```tsx
-import { RequireRole } from '@fire-shield/react'
+import { Denied, NotDenied } from '@fire-shield/react'
 
-function ModeratorTools() {
+function PostActions() {
   return (
-    <RequireRole
-      role="moderator"
-      fallback={<div>Moderator access required</div>}
-    >
-      <div>
-        <h2>Moderator Tools</h2>
-        {/* Moderator tools */}
-      </div>
-    </RequireRole>
+    <div>
+      {/* Shows children only when permission is explicitly denied */}
+      <Denied permission="posts:delete">
+        <p>Your delete access has been revoked.</p>
+      </Denied>
+
+      {/* Shows children when permission is NOT explicitly denied */}
+      <NotDenied permission="posts:delete">
+        <button>Delete Post</button>
+      </NotDenied>
+    </div>
+  )
+}
+```
+
+### Deny / Allow Permissions at Runtime
+
+```tsx
+import { useDenyPermission, useAllowPermission, useDeniedPermissions } from '@fire-shield/react'
+
+function AdminControls() {
+  const denyPermission = useDenyPermission()
+  const allowPermission = useAllowPermission()
+  const denied = useDeniedPermissions()
+
+  return (
+    <div>
+      <p>Denied: {denied.join(', ')}</p>
+      <button onClick={() => denyPermission('posts:delete')}>Revoke Delete</button>
+      <button onClick={() => allowPermission('posts:delete')}>Restore Delete</button>
+    </div>
   )
 }
 ```
@@ -431,10 +465,10 @@ test('hides delete button for viewer', () => {
 ### Blog Post Management
 
 ```tsx
-import { Can, useRBAC } from '@fire-shield/react'
+import { Can, usePermission } from '@fire-shield/react'
 
 function PostCard({ post }) {
-  const { can } = useRBAC()
+  const canPublish = usePermission('posts:publish')
 
   return (
     <div className="post-card">
@@ -454,7 +488,7 @@ function PostCard({ post }) {
           <button>Delete</button>
         </Can>
 
-        {can('posts:publish') && !post.published && (
+        {canPublish && !post.published && (
           <button>Publish</button>
         )}
       </div>

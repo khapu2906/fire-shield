@@ -65,7 +65,7 @@ export default defineConfig({
       },
       { text: 'Roadmap', link: '/roadmap' },
       {
-        text: 'v2.2',
+        text: 'v3.1',
         items: [
           { text: 'Changelog', link: 'https://github.com/khapu2906/fire-shield/releases' },
           { text: 'Contributing', link: 'https://github.com/khapu2906/fire-shield/blob/main/CONTRIBUTING.md' },

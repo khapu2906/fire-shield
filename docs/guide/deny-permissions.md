@@ -4,7 +4,7 @@ Learn how to explicitly deny permissions to override role-based grants.
 
 ## Overview
 
-Deny Permissions is a powerful feature in Fire Shield v2.2.0 that allows you to explicitly revoke specific permissions from users, overriding their role-based permissions.
+Deny Permissions is a powerful feature in Fire Shield that allows you to explicitly revoke specific permissions from users, overriding their role-based permissions.
 
 **Key Concepts:**
 - **Deny > Allow**: Denied permissions ALWAYS take precedence over granted permissions
