@@ -64,6 +64,7 @@ export default defineConfig({
         ]
       },
       { text: 'Roadmap', link: '/roadmap' },
+      { text: 'LLM Docs', link: '/llm/' },
       {
         text: 'v3.1',
         items: [
@@ -161,6 +162,22 @@ export default defineConfig({
             { text: 'Audit Logging', link: '/examples/audit-logging' },
             { text: 'Multi-Tenancy', link: '/examples/multi-tenancy' },
             { text: 'Best Practices', link: '/examples/best-practices' },
+          ]
+        }
+      ],
+      '/llm/': [
+        {
+          text: 'LLM Documentation',
+          items: [
+            { text: 'Overview', link: '/llm/' },
+          ]
+        },
+        {
+          text: 'Download',
+          items: [
+            { text: 'llms.txt (index)', link: '/llms.txt', target: '_blank' },
+            { text: 'llms-small.txt (compact)', link: '/llms-small.txt', target: '_blank' },
+            { text: 'llms-full.txt (complete)', link: '/llms-full.txt', target: '_blank' },
           ]
         }
       ]

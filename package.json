@@ -21,7 +21,8 @@
 		"clean": "turbo run clean",
 		"release": "turbo run build && changeset publish",
 		"docs:dev": "vitepress dev docs",
-		"docs:build": "vitepress build docs",
+		"docs:llms": "node scripts/generate-llms.mjs",
+		"docs:build": "node scripts/generate-llms.mjs && vitepress build docs",
 		"docs:preview": "vitepress preview docs"
 	},
 	"devDependencies": {
