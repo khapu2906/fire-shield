@@ -1,0 +1,65 @@
+name: Publish to npm
+
+# Runs only when a GitHub Release is published. See docs/releasing.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Check and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Check the tag, build, test and pack (same script as a local release)
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: bash scripts/release-local.sh "$TAG"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: npm-release
+          path: release/
+          if-no-files-found: error
+
+  # No checkout and no dependency install here: no third-party code runs next to the OIDC token.
+  publish:
+    name: Publish
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-release
+          path: release/
+
+      - name: Publish in dependency order
+        env:
+          PUBLISH: '1'
+        run: node release/release.mjs publish
