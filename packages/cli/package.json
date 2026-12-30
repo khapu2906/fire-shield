@@ -35,6 +35,11 @@
   ],
   "author": "khapu2906",
   "license": "DIB",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khapu2906/fire-shield.git",
+    "directory": "packages/cli"
+  },
   "dependencies": {
     "@fire-shield/core": "^3.1.1",
     "chalk": "^5.6.2",

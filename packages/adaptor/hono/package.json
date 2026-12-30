@@ -29,6 +29,11 @@
   ],
   "author": "Fire Shield Team",
   "license": "DIB",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khapu2906/fire-shield.git",
+    "directory": "packages/adaptor/hono"
+  },
   "dependencies": {
     "@fire-shield/core": "^3.1.1"
   },
