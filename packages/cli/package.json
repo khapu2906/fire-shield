@@ -3,8 +3,8 @@
   "version": "3.1.1",
   "description": "Fire Shield RBAC CLI tool for validation and permission management",
   "type": "module",
-  "main": "./dist/index.js",
-  "module": "./dist/index.mjs",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
     "fire-shield": "./bin/fire-shield.js"
@@ -12,8 +12,8 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.js"
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
     }
   },
   "files": [
@@ -35,6 +35,11 @@
   ],
   "author": "khapu2906",
   "license": "DIB",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khapu2906/fire-shield.git",
+    "directory": "packages/cli"
+  },
   "dependencies": {
     "@fire-shield/core": "^3.1.1",
     "chalk": "^5.6.2",

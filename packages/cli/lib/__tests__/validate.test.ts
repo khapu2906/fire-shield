@@ -4,7 +4,7 @@ import { join } from 'path';
 import { validateCommand } from '../commands/validate';
 
 describe('CLI Validate Command', () => {
-  const testDir = join(process.cwd(), '.test-cli');
+  const testDir = join(process.cwd(), '.test-cli-validate');
   const validConfigPath = join(testDir, 'valid-config.json');
   const invalidJsonPath = join(testDir, 'invalid.json');
   const invalidConfigPath = join(testDir, 'invalid-config.json');

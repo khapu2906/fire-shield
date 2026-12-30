@@ -4,7 +4,7 @@ import { join } from 'path';
 import { checkCommand } from '../commands/check';
 
 describe('CLI Check Command', () => {
-  const testDir = join(process.cwd(), '.test-cli');
+  const testDir = join(process.cwd(), '.test-cli-check');
   const configPath = join(testDir, 'config.json');
 
   const testConfig = {

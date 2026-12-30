@@ -50,7 +50,7 @@ function App() {
 
 ### 2. Protect Routes
 
-**Note:** `ProtectedRoute` requires `react-router-dom` to be installed.
+**Note:** the package needs `react-router-dom` (5, 6 or 7) to be installed. Redirecting with `ProtectedRoute` (`redirectTo`) requires version 6 or later.
 
 ```typescript
 // routes.tsx

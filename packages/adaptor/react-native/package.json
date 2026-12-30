@@ -34,11 +34,16 @@
   ],
   "author": "khapu2906",
   "license": "DIB",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khapu2906/fire-shield.git",
+    "directory": "packages/adaptor/react-native"
+  },
   "dependencies": {
     "@fire-shield/core": "^3.1.1"
   },
   "peerDependencies": {
-    "react": "^18.0.0",
+    "react": "^18.0.0 || ^19.0.0",
     "react-native": ">=0.70.0"
   },
   "devDependencies": {
