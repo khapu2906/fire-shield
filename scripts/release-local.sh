@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
 # Release from a tag. Usage: bash scripts/release-local.sh vX.Y.Z [--publish]
 # Without --publish nothing is published. The publish workflow runs this same script. See docs/releasing.md.
+# This guard comes first and uses only POSIX syntax: a sourced script must not touch the caller's shell.
+case ":${SHELLOPTS:-}:" in *:posix:*) sourced_or_not_bash=1 ;; *) sourced_or_not_bash= ;; esac
+if [ -z "${BASH_VERSION:-}" ] || [ "${BASH_SOURCE:-}" != "$0" ] || [ -n "$sourced_or_not_bash" ]; then
+  echo "release: run it as: bash scripts/release-local.sh vX.Y.Z [--publish]" >&2
+  return 1 2>/dev/null || exit 1
+fi
+
 set -euo pipefail
+# Inherited variables must not change where the script works or what it skips.
+unset CDPATH core_done sourced_or_not_bash
 
 die() { echo "release: $*" >&2; exit 1; }
 
@@ -28,10 +37,13 @@ if [ -n "$publish" ] && npm whoami >/dev/null 2>&1; then
   die 'you are logged in to npm. Run "npm logout" first: install, build and test must not run next to your token.'
 fi
 
-node scripts/release.mjs check
+# Build output is ignored by git, so leftovers in it would go unnoticed.
+remove_output() {
+  find packages -name node_modules -prune -o -type d \( -name dist -o -name .turbo \) -prune -exec rm -rf {} +
+}
+remove_output
 
-# dist/ is ignored by git, so the clean-tree check cannot see leftovers in it.
-find packages -name node_modules -prune -o -type d -name dist -prune -exec rm -rf {} +
+node scripts/release.mjs check
 
 if [ -f package.json ]; then
   npm ci
@@ -56,6 +68,12 @@ else
     [ "$dir" != packages/core ] || core_done=1
   done
 fi
+
+# turbo leaves logs in .turbo/, which a package without "files" would ship.
+remove_output_logs() {
+  find packages -name node_modules -prune -o -type d -name .turbo -prune -exec rm -rf {} +
+}
+remove_output_logs
 
 # Checks the source again (build and test must not have changed it), then packs.
 node scripts/release.mjs pack

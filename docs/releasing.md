@@ -47,8 +47,8 @@ bash scripts/release-local.sh v3.2.0 --publish   # real publish
 
 The script stops at the first failure. It:
 
-1. removes `release/` and the `dist/` folders under `packages/`;
-2. checks Node and npm, a clean working tree, that `HEAD` is the commit of the tag, and that origin has the same tag;
+1. removes `release/` and the `dist/` and `.turbo/` folders under `packages/`;
+2. checks Node and npm, a clean working tree, that `HEAD` is the commit of the tag, that origin has the same tag, that `packages/` holds no file ignored by git other than `node_modules/` and `dist/`, and that no npm `tag` setting is present;
 3. installs, builds, and runs the typecheck, lint and test scripts;
-4. checks the tag against the versions, `repository.url` and the ranges between our packages, then packs;
+4. checks the tag against the versions, `repository.url` and the ranges between our packages, then packs and refuses a tarball that holds `.env`, `*.pem` or `*.key` files;
 5. does `npm publish --dry-run`. With `--publish` it then asks you to `npm login` (after all third-party code has run), publishes, and logs out.

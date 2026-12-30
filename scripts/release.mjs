@@ -25,6 +25,26 @@ function checkTools() {
   const [major, minor, patch] = npm.split('.').map((n) => parseInt(n, 10))
   if (!(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)))))
     fail(`npm 11.5.1 or later is required, this is ${npm}`)
+  // A configured tag, even "latest", removes npm's refusal to move "latest" back to an older version.
+  // "npm config list" prints the key only when the environment or an npmrc sets it.
+  const tagged = execFileSync('npm', ['config', 'list'], { encoding: 'utf8' }).split('\n').find((l) => /^tag\s*=/.test(l))
+  if (tagged) fail(`Remove the npm "tag" setting (npm_config_tag or an .npmrc) before releasing: ${tagged}`)
+}
+
+// Files git ignores are invisible to "git status" but npm packs them.
+function checkIgnored() {
+  const stray = git('ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z', '--', 'packages')
+    .split('\0').filter((f) => f && !f.split('/').some((part) => part === 'node_modules' || part === 'dist'))
+  if (stray.length) fail(`Files ignored by git could end up in a package, remove them or use a fresh clone:\n${stray.join('\n')}`)
+}
+
+function checkTarball(file) {
+  const bad = execFileSync('tar', ['-tzf', join(OUT, file)], { encoding: 'utf8' }).split('\n')
+    .filter((f) => /^(\.env(\..*)?|.*\.(pem|key))$/i.test(basename(f)))
+  if (bad.length) {
+    rmSync(OUT, { recursive: true, force: true })
+    fail(`${file} holds files that must not be published:\n${bad.join('\n')}`)
+  }
 }
 
 function git(...args) {
@@ -40,6 +60,7 @@ function checkSource() {
   const { tag } = parseTag()
   const dirty = git('status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude)release')
   if (dirty) fail(`The working tree is not clean:\n${dirty}`)
+  checkIgnored()
   const head = git('rev-parse', 'HEAD')
   const local = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`)
   if (local !== head) fail(`HEAD ${head} is not the commit of tag ${tag} (${local})`)
@@ -160,6 +181,7 @@ function pack() {
       } else if (!onNpm(`${name}@${range}`)) problems.push(`${id} needs ${name}@${range}, which is not on npm`)
     }
     // Trusted publishing and provenance reject a missing or different repository.url.
+    if (p.json.publishConfig?.tag) problems.push(`${id}: remove publishConfig.tag from package.json`)
     const url = String(p.json.repository?.url ?? p.json.repository ?? '')
     if (!url.toLowerCase().replace(/\.git$/, '').endsWith(`github.com/${repo.toLowerCase()}`))
       problems.push(`${id}: package.json repository.url must point to github.com/${repo}`)
@@ -171,6 +193,7 @@ function pack() {
     const out = execFileSync('npm', ['pack', '--json', '--pack-destination', OUT], { cwd: p.dir, encoding: 'utf8' })
     // npm 10 writes the file name of a scoped package with "@" and "/" in the JSON output.
     const file = JSON.parse(out)[0].filename.replace('@', '').replace('/', '-')
+    checkTarball(file)
     return { name: p.json.name, version: p.json.version, file, distTag: prerelease ? 'next' : null }
   })
   writeFileSync(join(OUT, 'plan.json'), JSON.stringify(plan, null, 2))
