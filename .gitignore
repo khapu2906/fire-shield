@@ -53,3 +53,4 @@ plan
 # pnpm-lock.yaml
 .turbo
 ._*
+packages/adaptor/angular/build/

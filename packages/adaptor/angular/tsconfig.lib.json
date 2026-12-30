@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "lib",
+    "outDir": "build",
+    "emitDecoratorMetadata": false,
+    "useDefineForClassFields": false,
+    "moduleResolution": "bundler",
+    "declarationMap": false,
+    "types": []
+  },
+  "angularCompilerOptions": {
+    "compilationMode": "partial"
+  },
+  "include": [],
+  "files": ["lib/index.ts"]
+}
