@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest",
+    "test": "vitest run",
     "test:watch": "vitest --watch",
     "lint": "eslint lib/**/*.ts",
     "lint:fix": "eslint lib/**/*.ts --fix"
@@ -38,10 +38,7 @@
     "express": "^4.0.0"
   },
   "dependencies": {
-    "@fire-shield/core": "^3.1.1",
-    "fastify": "^5.8.5",
-    "hono": "^4.12.14",
-    "next": "^16.2.0"
+    "@fire-shield/core": "^3.1.1"
   },
   "devDependencies": {
     "@types/express": "^4.17.0",

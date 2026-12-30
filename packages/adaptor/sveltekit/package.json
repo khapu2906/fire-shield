@@ -20,11 +20,7 @@
   "author": "Fire Shield Team",
   "license": "DIB",
   "dependencies": {
-    "@expo/vector-icons": "^14.1.0",
-    "@fire-shield/core": "^3.1.1",
-    "@types/react-native": "^0.72.8",
-    "expo": "^50.0.21",
-    "react-native": "^0.73.11"
+    "@fire-shield/core": "^3.1.1"
   },
   "peerDependencies": {
     "@sveltejs/kit": "^2.0.0"

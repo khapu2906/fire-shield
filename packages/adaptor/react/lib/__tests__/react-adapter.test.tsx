@@ -280,11 +280,23 @@ describe('React RBAC Adapter', () => {
       });
 
       it('should throw error when no user', () => {
+        let caughtError: unknown = null;
+
         function TestDenyNoUser() {
           const denyPermission = useDenyPermission();
 
           return (
-            <button onClick={() => denyPermission('post:write')}>Deny</button>
+            <button
+              onClick={() => {
+                try {
+                  denyPermission('post:write');
+                } catch (error) {
+                  caughtError = error;
+                }
+              }}
+            >
+              Deny
+            </button>
           );
         }
 
@@ -294,7 +306,10 @@ describe('React RBAC Adapter', () => {
           </RBACProvider>
         );
 
-        expect(() => getByText('Deny').click()).toThrow('Cannot deny permission: No user found');
+        getByText('Deny').click();
+
+        expect(caughtError).toBeInstanceOf(Error);
+        expect((caughtError as Error).message).toBe('Cannot deny permission: No user found');
       });
     });
 
