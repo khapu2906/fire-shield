@@ -36,23 +36,19 @@ A package that has never been published cannot be configured this way; publish i
 
 ## Publishing from your machine (while GitHub Actions is unavailable)
 
-Same checks, same script. Needs Node 24 (npm 11.5.1 or later) and `npm login` with two-factor authentication. No provenance is generated.
+The same script the workflow runs. No provenance is generated. Needs Node 24, npm 11.5.1 or later, and an npm account with two-factor authentication.
 
-Start from a fresh clone at the release tag, then run in one `bash` shell:
+Create the tag on the merged commit and push it, start from a fresh clone, check out that tag, and make sure you are **not** logged in to npm (`npm logout`). Then:
 
 ```bash
-set -e
-export CI=true TAG=v3.2.0   # the release tag
-npm ci
-npm run build
-npm run typecheck
-npm run lint
-npm test
-
-mkdir -p release
-awk '/<<.NODE.$/{f=1;next} /^ *NODE$/{f=0} f' .github/workflows/publish.yml > release/release.mjs
-node release/release.mjs pack
-DRY_RUN=1 node release/release.mjs publish
-node release/release.mjs publish     # real publish
-rm -rf release
+bash scripts/release-local.sh v3.2.0             # dry run, publishes nothing
+bash scripts/release-local.sh v3.2.0 --publish   # real publish
 ```
+
+The script stops at the first failure. It:
+
+1. removes `release/` and the `dist/` folders under `packages/`;
+2. checks Node and npm, a clean working tree, that `HEAD` is the commit of the tag, and that origin has the same tag;
+3. installs, builds, and runs the typecheck, lint and test scripts;
+4. checks the tag against the versions, `repository.url` and the ranges between our packages, then packs;
+5. does `npm publish --dry-run`. With `--publish` it then asks you to `npm login` (after all third-party code has run), publishes, and logs out.
