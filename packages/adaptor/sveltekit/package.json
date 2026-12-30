@@ -40,5 +40,12 @@
   "homepage": "https://github.com/khapu2906/fire-shield#readme",
   "bugs": {
     "url": "https://github.com/khapu2906/fire-shield/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
   }
 }
