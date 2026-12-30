@@ -46,6 +46,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.mjs"
     },
+    "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   }
 }

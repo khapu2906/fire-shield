@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useCallback, type ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import * as ReactRouter from 'react-router-dom';
 import { RBAC, type RBACUser, type AuthorizationResult } from '@fire-shield/core';
 
 /**
@@ -247,10 +247,21 @@ export interface ProtectedRouteProps {
   children: ReactNode;
 }
 
+// Version 5 has no Navigate. Naming it in an import would stop the whole package from loading
+// there, so it is read from a copy of the module only when a redirect is needed.
+function redirect(to: string) {
+  const { Navigate } = { ...ReactRouter } as Record<string, any>;
+  if (!Navigate) {
+    throw new Error('[Fire Shield] ProtectedRoute redirectTo requires react-router-dom 6 or later');
+  }
+  return <Navigate to={to} replace />;
+}
+
 /**
  * Protected Route Component
  *
- * Note: Requires react-router-dom to be installed for the Navigate component.
+ * Note: react-router-dom must be installed. Redirecting with `redirectTo` needs version 6 or later,
+ * which provides the Navigate component; everything else also works with version 5.
  */
 export function ProtectedRoute({
   permission,
@@ -270,7 +281,7 @@ export function ProtectedRoute({
   // Check if user exists
   if (!user) {
     if (redirectTo) {
-      return <Navigate to={redirectTo} replace />;
+      return redirect(redirectTo);
     }
     return fallback ? <>{fallback}</> : null;
   }
@@ -280,7 +291,7 @@ export function ProtectedRoute({
     const hasPermission = rbac.hasPermission(user, permission);
     if (!hasPermission) {
       if (redirectTo) {
-        return <Navigate to={redirectTo} replace />;
+        return redirect(redirectTo);
       }
       return fallback ? <>{fallback}</> : null;
     }
@@ -291,7 +302,7 @@ export function ProtectedRoute({
     const hasRole = user.roles?.includes(role) || false;
     if (!hasRole) {
       if (redirectTo) {
-        return <Navigate to={redirectTo} replace />;
+        return redirect(redirectTo);
       }
       return fallback ? <>{fallback}</> : null;
     }
