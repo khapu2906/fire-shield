@@ -1,0 +1,190 @@
+name: Publish to npm
+
+# Runs only when a GitHub Release is published. See docs/releasing.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Check and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Check the tag and pack unpublished packages
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          mkdir -p release
+          cat > release/release.mjs <<'NODE'
+          // Usage: node release.mjs pack | publish
+          // Env: TAG (release tag, required for pack), PRERELEASE ("true"/"false", set by CI), DRY_RUN=1
+          import { execFileSync } from 'node:child_process'
+          import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+          import { basename, join, resolve } from 'node:path'
+
+          const OUT = resolve('release')
+          const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1) }
+
+          function onNpm(spec) {
+            try {
+              return execFileSync('npm', ['view', spec, 'version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() !== ''
+            } catch (e) {
+              if (String(e.stderr).includes('E404')) return false
+              return fail(`npm view ${spec} failed: ${e.stderr}`)
+            }
+          }
+
+          function findPackages(dir, depth = 0) {
+            if (existsSync(join(dir, 'package.json'))) {
+              const json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+              return json.private ? [] : [{ dir, json }]
+            }
+            if (depth > 1) return []
+            return readdirSync(dir, { withFileTypes: true })
+              .filter((d) => d.isDirectory() && d.name !== 'node_modules')
+              .flatMap((d) => findPackages(join(dir, d.name), depth + 1))
+          }
+
+          function pack() {
+            const tag = process.env.TAG ?? ''
+            const m = tag.match(/^(?:([a-z][a-z0-9-]*)-v|v?)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/)
+            if (!m) fail(`Tag "${tag}" must be vX.Y.Z (or X.Y.Z), or <package-folder>-vX.Y.Z`)
+            const [, folder, version] = m
+            const prerelease = version.includes('-')
+            if (process.env.PRERELEASE && process.env.PRERELEASE !== String(prerelease))
+              fail(`"Set as a pre-release" is ${process.env.PRERELEASE} but version ${version} says ${prerelease}`)
+
+            const all = findPackages('packages')
+            const byName = new Map(all.map((p) => [p.json.name, p]))
+            const anchor = all.find((p) => basename(p.dir) === (folder ?? 'core'))
+            if (!anchor) fail(`No publishable package in folder "${folder ?? 'core'}"`)
+            if (anchor.json.version !== version)
+              fail(`Tag ${tag} does not match ${anchor.json.name}@${anchor.json.version}`)
+
+            const todo = (folder ? [anchor] : all).filter((p) => {
+              const done = onNpm(`${p.json.name}@${p.json.version}`)
+              if (done) console.log(`skip ${p.json.name}@${p.json.version}: already on npm`)
+              return !done
+            })
+
+            const internalDeps = (p) =>
+              Object.entries({ ...p.json.dependencies, ...p.json.peerDependencies, ...p.json.optionalDependencies })
+                .filter(([name]) => byName.has(name))
+
+            const ordered = []
+            const seen = new Set()
+            const visit = (p) => {
+              if (seen.has(p)) return
+              seen.add(p)
+              for (const [name] of internalDeps(p)) if (todo.includes(byName.get(name))) visit(byName.get(name))
+              ordered.push(p)
+            }
+            todo.forEach(visit)
+
+            const repo = process.env.GITHUB_REPOSITORY
+            const problems = []
+            for (const p of ordered) {
+              const id = `${p.json.name}@${p.json.version}`
+              if (p.json.version !== version)
+                problems.push(`${id} is unpublished but differs from tag ${tag}; release it with tag ${basename(p.dir)}-v${p.json.version}`)
+              for (const [name, range] of internalDeps(p))
+                if (!todo.includes(byName.get(name)) && !onNpm(`${name}@${range}`))
+                  problems.push(`${id} needs ${name}@${range}, which is not on npm`)
+              // Trusted publishing and provenance reject a missing or different repository.url.
+              const url = String(p.json.repository?.url ?? p.json.repository ?? '')
+              if (repo && !url.toLowerCase().replace(/\.git$/, '').endsWith(`github.com/${repo.toLowerCase()}`))
+                problems.push(`${id}: package.json repository.url must point to github.com/${repo}`)
+            }
+            if (problems.length) fail(`Nothing will be published:\n${problems.join('\n')}`)
+
+            mkdirSync(OUT, { recursive: true })
+            const plan = ordered.map((p) => {
+              const out = execFileSync('npm', ['pack', '--json', '--pack-destination', OUT], { cwd: p.dir, encoding: 'utf8' })
+              // npm 10 writes the file name of a scoped package with "@" and "/" in the JSON output.
+              const file = JSON.parse(out)[0].filename.replace('@', '').replace('/', '-')
+              return { name: p.json.name, version: p.json.version, file, distTag: prerelease ? 'next' : null }
+            })
+            writeFileSync(join(OUT, 'plan.json'), JSON.stringify(plan, null, 2))
+            console.log(plan.length ? `to publish, in order:\n${plan.map((p) => `  ${p.name}@${p.version}`).join('\n')}` : 'nothing to publish')
+          }
+
+          function publish() {
+            const plan = JSON.parse(readFileSync(join(OUT, 'plan.json'), 'utf8'))
+            for (const p of plan) {
+              if (onNpm(`${p.name}@${p.version}`)) { console.log(`skip ${p.name}@${p.version}: already on npm`); continue }
+              // Stable versions get no --tag: npm 11 then refuses to move "latest" back to an older version.
+              const args = ['publish', join(OUT, p.file), '--access', 'public']
+              if (p.distTag) args.push('--tag', p.distTag)
+              if (process.env.DRY_RUN) args.push('--dry-run')
+              execFileSync('npm', args, { stdio: 'inherit' })
+            }
+          }
+
+          const step = process.argv[2]
+          if (step === 'pack') pack()
+          else if (step === 'publish') publish()
+          else fail('Usage: node release.mjs pack | publish')
+          NODE
+          node release/release.mjs pack
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: npm-release
+          path: release/
+          if-no-files-found: error
+
+  # No checkout and no dependency install here: no third-party code runs next to the OIDC token.
+  publish:
+    name: Publish
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-release
+          path: release/
+
+      - name: Publish in dependency order
+        run: node release/release.mjs publish
